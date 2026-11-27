@@ -1,0 +1,151 @@
+.ambient-radio {
+  --radio-accent:var(--accent);
+  --radio-hover:var(--hover-bg);
+  --radio-active:var(--accent-soft);
+  display:flex;
+  flex:none;
+  -webkit-app-region:no-drag;
+}
+.writing-app .ambient-radio {
+  --radio-accent:var(--accent-primary);
+  --radio-hover:var(--bg-hover);
+  --radio-active:var(--bg-active);
+}
+.ambient-radio .ambient-trigger {
+  position:relative;
+  display:grid;
+  place-items:center;
+  height:100%;
+  min-height:28px;
+  width:32px;
+  padding:0;
+  border:0;
+  border-radius:var(--radius,8px);
+}
+.ambient-trigger > svg { display:block; width:16px; height:16px; }
+.ambient-radio .ambient-trigger:is(:hover,[aria-expanded="true"]) { background:var(--radio-hover); }
+.ambient-radio .ambient-trigger[data-playing] { background:var(--radio-active); }
+.ambient-trigger[data-playing] > svg { color:var(--radio-accent); }
+.ambient-trigger[data-playing]::after {
+  content:"";
+  position:absolute;
+  inset:auto 3px 3px auto;
+  width:5px;
+  height:5px;
+  border-radius:50%;
+  background:var(--radio-accent);
+  pointer-events:none;
+}
+.ambient-panel {
+  --radio-case:#2d3427;
+  --radio-well:#191f18;
+  --radio-readout:#22291f;
+  --radio-cream:#ede8d8;
+  --radio-muted:#b9bdac;
+  --radio-gold:#e4b476;
+  color-scheme:dark;
+  position:fixed;
+  inset:auto;
+  width:min(406px,calc(100vw - 16px));
+  box-sizing:border-box;
+  margin:0;
+  padding:13px;
+  overflow:auto;
+  border:1px solid #b6bca122;
+  border-radius:20px;
+  background:linear-gradient(140deg,#3b4532,var(--radio-case) 54%,#262e22);
+  color:var(--radio-cream);
+  box-shadow:0 12px 30px #0005;
+  font-size:13px;
+  line-height:1.35;
+}
+.ambient-panel:popover-open { display:grid; gap:8px; }
+.ambient-presets { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; }
+.ambient-panel .ambient-presets > button {
+  min-height:27px;
+  padding:3px 4px;
+  border:0;
+  border-radius:999px;
+  background:var(--radio-well);
+  color:var(--radio-muted);
+  white-space:nowrap;
+  font-size:12px;
+}
+.ambient-panel .ambient-presets > button[aria-pressed="true"] {
+  background:#4b4730;
+  color:var(--radio-gold);
+  box-shadow:inset 0 0 0 1px #e4b47653;
+}
+.ambient-panel .ambient-presets > button:not(:disabled):hover { background:#514a33; color:var(--radio-cream); }
+.ambient-dial {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  align-items:center;
+  gap:10px;
+  min-height:54px;
+  padding:6px 12px;
+  border-radius:12px;
+  background:var(--radio-well);
+}
+.ambient-dial-label { color:var(--radio-muted); font-size:11px; }
+.ambient-scale {
+  position:relative;
+  height:31px;
+  background:
+    repeating-linear-gradient(90deg,#c79657a1 0 1px,transparent 1px 27px) 0 0 / 100% 100%,
+    repeating-linear-gradient(90deg,#ad854f7a 0 1px,transparent 1px 9px) 0 7px / 100% 17px no-repeat;
+}
+.ambient-scale > span {
+  position:absolute;
+  inset:-3px auto -3px var(--tuning-position,10%);
+  width:2px;
+  transform:translateX(-50%);
+  border-radius:1px;
+  background:var(--radio-gold);
+}
+.ambient-panel[data-playing] .ambient-scale > span { box-shadow:0 0 9px #e4b47699; }
+.ambient-readout {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:stretch;
+  gap:5px;
+}
+.ambient-channel,.ambient-station,.ambient-details {
+  display:flex;
+  align-items:center;
+  min-height:38px;
+  padding:4px 9px;
+  border-radius:8px;
+  background:var(--radio-readout);
+}
+.ambient-channel { color:var(--radio-gold); font-size:16px; font-weight:650; font-variant-numeric:tabular-nums; }
+.ambient-station strong { font-weight:600; }
+.ambient-details { gap:5px; font-size:11px; color:var(--radio-muted); white-space:nowrap; }
+.ambient-details::before { content:""; width:6px; height:6px; border-radius:50%; background:#848b7c; }
+.ambient-panel[data-playing] .ambient-details::before { background:#9cba83; box-shadow:0 0 6px #9cba8355; }
+.ambient-details[data-failed] { color:var(--radio-gold); }
+.ambient-details[data-failed]::before { background:var(--radio-gold); }
+.ambient-controls,.ambient-volume,.ambient-tuning { display:flex; align-items:center; gap:6px; }
+.ambient-panel .ambient-control {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:28px;
+  height:28px;
+  padding:0;
+  border:0;
+  border-radius:50%;
+  background:var(--radio-well);
+  color:var(--radio-cream);
+}
+.ambient-panel .ambient-control:not(:disabled):hover { background:#514a33; color:var(--radio-cream); }
+.ambient-panel[data-playing] .ambient-play { color:var(--radio-gold); }
+.ambient-controls svg { width:15px; height:15px; flex:none; }
+.ambient-volume { flex:1; min-width:0; color:var(--radio-muted); }
+.ambient-volume input { width:min(118px,100%); min-width:0; margin:0; accent-color:var(--radio-gold); }
+.ambient-volume output { font-size:11px; font-variant-numeric:tabular-nums; }
+.ambient-panel :is(button,input):focus-visible { outline:2px solid var(--radio-gold); outline-offset:-2px; }
+.writing-focus-edge .ambient-radio { position:absolute; top:2px; right:8px; }
+@media (max-width:320px) {
+  .ambient-presets { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}

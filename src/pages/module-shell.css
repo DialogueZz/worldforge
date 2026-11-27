@@ -1,0 +1,113 @@
+/* Shared module palettes. */
+.module-shell {
+  color-scheme:dark;
+  --glass-ground:#141a12;
+  --glass-tone:#343d28;
+  --glass-light:#4b5738;
+  --glass-secondary:#55583a;
+  --glass-accent:#b1c29d;
+  --glass-ink:#eaece6;
+  --glass-panel-fill:#181e16;
+  --glass-outline:rgba(255,255,255,.07);
+  --hover-bg:rgba(255,255,255,.055);
+  --text-secondary:color-mix(in srgb,var(--glass-ink) 67%,var(--glass-ground));
+  --chrome-glass:color-mix(in srgb,var(--glass-ground) 86%,transparent);
+  --paper:var(--glass-ground);
+  --surface:color-mix(in srgb,var(--glass-ground) 81%,var(--glass-tone));
+  --panel:color-mix(in srgb,var(--glass-ground) 62%,var(--glass-tone));
+  --ink:var(--glass-ink);
+  --muted:color-mix(in srgb,var(--glass-ink) 72%,var(--glass-ground));
+  --border:color-mix(in srgb,var(--glass-ink) 17%,var(--glass-ground));
+  --field-border:color-mix(in srgb,var(--glass-ink) 32%,var(--glass-ground));
+  --accent:var(--glass-accent);
+  --accent-hover:color-mix(in srgb,var(--glass-accent) 83%,var(--glass-ink));
+  --accent-soft:color-mix(in srgb,var(--glass-accent) 18%,var(--glass-ground));
+  --rail:var(--glass-ground);
+  --rail-text:var(--glass-ink);
+  --rail-muted:var(--muted);
+  --rail-active:var(--accent-soft);
+  --danger:#ffc0bd;
+  --danger-soft:#412629;
+  --focus:var(--glass-accent);
+}
+.module-shell[data-setting-theme="violet"] {
+  --glass-ground:#181524; --glass-tone:#32243f; --glass-light:#80629d;
+  --glass-secondary:#69445f; --glass-accent:#cdb9ec; --glass-ink:#eee8f4; --glass-panel-fill:#201a2a;
+}
+.module-shell[data-setting-theme="ocean"] {
+  --glass-ground:#101c2b; --glass-tone:#233d52; --glass-light:#4e7898;
+  --glass-secondary:#365c69; --glass-accent:#9fc9e8; --glass-ink:#e4eff5; --glass-panel-fill:#152334;
+}
+.module-shell[data-setting-theme="amber"] {
+  --glass-ground:#211a15; --glass-tone:#47372a; --glass-light:#8a6847;
+  --glass-secondary:#664951; --glass-accent:#e5c48d; --glass-ink:#f3ede2; --glass-panel-fill:#2a2119;
+}
+.module-shell[data-setting-theme="pine"] {
+  --glass-ground:#0f140f;
+  --glass-tone:#37422b;
+  --glass-ink:#ede8d8;
+  --glass-accent:#c9b46a;
+  --glass-outline:rgba(255,255,255,.06);
+  --module-card-background:rgba(20,28,20,.45);
+  --forest-active:rgba(10,20,10,.6);
+  --chip-bg:rgba(255,255,255,.05);
+  --hover-bg:rgba(255,255,255,.10);
+  --muted:rgba(237,232,216,.55);
+  --text-secondary:var(--muted);
+  --accent-soft:#c9b46a1c;
+  --rail-active:var(--forest-active);
+  --rail-muted:var(--muted);
+  --danger:var(--accent);
+  --danger-soft:var(--accent-soft);
+  --radius:8px;
+  --radius-panel:12px;
+}
+
+.module-shell {
+  position:relative;
+  isolation:isolate;
+  height:100%;
+  width:100%;
+  min-width:0;
+  min-height:0;
+  overflow:hidden;
+  background:var(--glass-ground);
+  --module-gap:10px;
+  --module-radius:12px;
+  --module-toolbar-height:48px;
+  --module-card-background:color-mix(in srgb,var(--glass-panel-fill) 54%,transparent);
+}
+.module-backdrop {
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  overflow:hidden;
+  pointer-events:none;
+}
+.module-shell[data-module="writing"] .module-backdrop { display:none; }
+.module-backdrop::before, .module-backdrop::after {
+  content:"";
+  position:absolute;
+}
+.module-backdrop::before {
+  inset:-85px;
+  background:
+    radial-gradient(ellipse at 78% 16%,var(--glass-light),transparent 48%),
+    radial-gradient(ellipse at 75% 89%,var(--glass-secondary),transparent 47%),
+    linear-gradient(125deg,var(--glass-ground),var(--glass-tone) 56%,var(--glass-ground));
+  filter:blur(42px);
+}
+.module-shell[data-has-background] .module-backdrop::before { background:var(--module-artwork) center/cover; }
+.module-shell[data-has-background] .module-backdrop::after {
+  inset:0;
+  background:radial-gradient(ellipse at center,transparent 46%,rgba(0,0,0,.22)),rgba(0,0,0,.3);
+}
+.module-toolbar.module-toolbar, .module-card.module-card {
+  border:1px solid var(--module-card-border,var(--glass-outline));
+  border-radius:var(--module-radius);
+  background:var(--module-card-background);
+  backdrop-filter:var(--module-card-filter,blur(24px) saturate(1.2));
+  box-shadow:none;
+}
+.module-toolbar.module-toolbar { flex:0 0 var(--module-toolbar-height); margin:var(--module-gap) var(--module-gap) 0; }
+.module-columns.module-columns { gap:var(--module-gap); }

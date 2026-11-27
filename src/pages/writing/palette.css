@@ -1,0 +1,7 @@
+.module-shell[data-writing-theme="ivory-ink"], [data-swatch="ivory-ink"] { --writing-background:#F6F4EF; --writing-ink:#1C1B19; --writing-accent:#2F5D50; --writing-paper:#FFFEFA; --writing-scheme:light; }
+.module-shell[data-writing-theme="cream-burgundy"], [data-swatch="cream-burgundy"] { --writing-background:#F3EFE7; --writing-ink:#2A2422; --writing-accent:#8C3B4A; --writing-paper:#FFFBF3; --writing-scheme:light; }
+.module-shell[data-writing-theme="red-graphite"], [data-swatch="red-graphite"] { --writing-background:#ECECEE; --writing-ink:#29292D; --writing-accent:#C42E3D; --writing-paper:#FFFFFF; --writing-scheme:light; }
+.module-shell[data-writing-theme="mist-blue"], [data-swatch="mist-blue"] { --writing-background:#EEF0F2; --writing-ink:#22272E; --writing-accent:#3D5A80; --writing-paper:#FAFCFE; --writing-scheme:light; }
+.module-shell[data-writing-theme="moss-green"], [data-swatch="moss-green"] { --writing-background:#EDEFE8; --writing-ink:#26302A; --writing-accent:#5B7A5E; --writing-paper:#F9FBF5; --writing-scheme:light; }
+.module-shell[data-writing-theme="graphite-gold"], [data-swatch="graphite-gold"] { --writing-background:#17181A; --writing-ink:#E6E3DC; --writing-accent:#B89B6A; --writing-paper:#202124; --writing-scheme:dark; }
+.module-shell[data-writing-theme="midnight-blue"], [data-swatch="midnight-blue"] { --writing-background:#0F1420; --writing-ink:#D8DEE9; --writing-accent:#8FA8C8; --writing-paper:#172133; --writing-scheme:dark; }

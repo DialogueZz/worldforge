@@ -1,0 +1,121 @@
+.writing-reference-card {
+  position:relative;
+  min-width:0;
+  margin-bottom:10px;
+  border:1px solid var(--border-subtle);
+  border-radius:var(--module-radius);
+  background:var(--bg-surface);
+}
+.writing-reference-card[data-drop-side]::before {
+  content:"";
+  position:absolute;
+  z-index:2;
+  inset-inline:0;
+  height:2px;
+  background:var(--accent-primary);
+  pointer-events:none;
+}
+.writing-reference-card[data-drop-side="before"]::before { top:-5px; }
+.writing-reference-card[data-drop-side="after"]::before { bottom:-5px; }
+.writing-reference-card[data-reference-open] { visibility:hidden; }
+.reference-linked {
+  color-scheme:dark;
+  background:var(--panel);
+  color:var(--ink);
+  border-color:var(--glass-outline);
+}
+.reference-card-heading {
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:9px;
+  min-width:0;
+  padding:23px 10px 11px;
+  border-radius:calc(var(--module-radius) - 1px) calc(var(--module-radius) - 1px) 0 0;
+  background:var(--surface);
+}
+.reference-card-avatar { flex:none; width:39px; height:48px; object-fit:cover; object-position:50% 40%; border-radius:7px; }
+.reference-card-identity { display:grid; gap:1px; min-width:0; }
+.reference-card-identity > *,.reference-expand > strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.reference-card-identity strong { font-size:14px; font-weight:650; }
+.reference-card-identity span { color:var(--muted); font-size:11px; }
+.reference-card-controls { display:flex; flex:none; gap:1px; align-items:center; }
+.reference-card-heading > .reference-card-controls { position:absolute; top:2px; right:4px; }
+.reference-card-icon {
+  display:grid;
+  place-items:center;
+  width:22px;
+  height:22px;
+  padding:0;
+  color:inherit;
+}
+.reference-grip[draggable="true"] { cursor:grab; }
+.reference-grip:active { cursor:grabbing; }
+.reference-collapse {
+  position:absolute;
+  top:1px;
+  left:50%;
+  transform:translateX(-50%);
+}
+.reference-collapse svg { transform:rotate(-90deg); }
+.reference-properties { display:grid; gap:5px; margin:0; padding:9px 10px; }
+.reference-properties > div { display:grid; grid-template-columns:minmax(34px,.75fr) minmax(0,2fr); align-items:baseline; gap:7px; }
+.reference-properties dt { color:var(--muted); font-size:11px; overflow-wrap:anywhere; }
+.reference-properties dd { margin:0; overflow-wrap:anywhere; font-size:12px; }
+.reference-card-note { display:grid; gap:5px; padding:8px 10px; font-size:11px; color:var(--muted); }
+.reference-card-note textarea {
+  display:block; width:100%; min-height:46px; padding:5px 7px;
+  resize:vertical; border:1px solid var(--glass-outline); border-radius:6px; background:var(--surface); color:var(--ink);
+  font-size:12px; line-height:1.5;
+}
+.reference-linked footer {
+  display:flex; justify-content:flex-end; padding:6px 8px;
+  border-top:1px solid var(--glass-outline);
+}
+.writing-app .reference-channel {
+  display:inline-flex; align-items:center; gap:6px; min-height:26px; padding:3px 8px;
+  border:1px solid var(--glass-outline); border-radius:999px; color:var(--accent); font-size:11px;
+}
+.writing-app .reference-linked :is(.reference-card-icon,.reference-channel,.reference-expand):hover { background:var(--hover-bg); }
+.writing-app .reference-linked :is(button,textarea):focus-visible { outline-color:var(--accent); }
+.writing-app .reference-expand {
+  display:flex; align-items:center; width:100%; min-height:38px; gap:5px; padding:5px 7px;
+  border-radius:inherit; text-align:left; font-size:11px;
+}
+.reference-expand .reference-card-avatar { width:24px; height:24px; border-radius:5px; }
+.reference-expand strong { flex:1; }
+.reference-expand span { flex:none; white-space:nowrap; color:var(--muted); }
+.reference-expand span:last-child { display:flex; align-items:center; gap:2px; color:var(--accent); }
+.reference-expand span:last-child svg { transform:rotate(90deg); }
+.reference-note { padding:8px; }
+.reference-note > header { display:flex; align-items:center; }
+.reference-note :is(input,textarea) { min-width:0; padding:4px; background:transparent; color:var(--text-primary); }
+.reference-note input { flex:1; font-weight:650; }
+.reference-note textarea { display:block; width:100%; resize:vertical; }
+.reference-missing { color:var(--text-muted); font-size:11px; }
+.reference-list .reference-picker-card { display:grid; grid-template-columns:34px minmax(0,1fr); gap:8px; }
+.reference-picker-card img { width:34px; height:42px; object-fit:cover; border-radius:5px; }
+.reference-picker-card > span { display:grid; min-width:0; }
+.reference-picker-card :is(strong,small) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.reference-card-dialog {
+  position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none;
+  margin:0; padding:0; border:0; overflow:hidden; background:transparent; color:var(--ink); color-scheme:dark;
+}
+.reference-card-dialog::backdrop { background:transparent; }
+.reference-card-window { display:flex; flex-direction:column; width:100%; height:100%; background:var(--glass-ground); }
+.reference-card-window > header { flex:none; padding:10px; border-bottom:1px solid var(--glass-outline); background:var(--surface); }
+.writing-app .reference-card-window > header > button {
+  display:inline-flex; align-items:center; gap:7px; max-width:100%; min-height:32px; padding:4px 10px;
+  border:1px solid var(--glass-outline); border-radius:999px; color:var(--accent);
+}
+.writing-app .reference-card-window > header > button:hover { background:var(--hover-bg); }
+.writing-app .reference-card-window > header > button:focus-visible { outline-color:var(--accent); }
+.reference-card-window header button span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.reference-card-scroller { flex:1; min-height:0; overflow:auto; }
+.reference-setting-preview { display:block; width:min(1100px,100%); margin:auto; }
+.reference-setting-preview::part(card) { min-width:0; border:0; background:transparent; box-shadow:none; backdrop-filter:none; }
+.reference-morph-layer { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.reference-morph-layer > * { position:absolute; box-sizing:border-box; margin:0; padding:0; overflow:hidden; }
+.reference-morph-avatar { object-fit:cover; object-position:50% 40%; }
+.reference-morph-name { white-space:nowrap; text-overflow:ellipsis; }

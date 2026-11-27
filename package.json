@@ -1,0 +1,59 @@
+{
+  "name": "worldforge",
+  "version": "0.1.0",
+  "description": "WorldForge - 本地世界观构建工具（参考 vvd.world）",
+  "main": "dist-electron/bootstrap.js",
+  "author": "Zion",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "concurrently -k \"vite\" \"tsc -p tsconfig.electron.json -w\" \"wait-on tcp:5173 dist-electron/main.js dist-electron/bootstrap.js && cross-env VITE_DEV=1 node scripts/start-electron.cjs\"",
+    "build": "vite build && tsc -p tsconfig.electron.json",
+    "start": "npm run build && node scripts/start-electron.cjs",
+    "dist": "npm run build && electron-builder --win"
+  },
+  "devDependencies": {
+    "@types/node": "^24.9.0",
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "autoprefixer": "^10.4.19",
+    "concurrently": "^8.2.2",
+    "cross-env": "^7.0.3",
+    "electron": "^45.4.1",
+    "electron-builder": "^24.13.3",
+    "postcss": "^8.4.40",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwindcss": "^3.4.7",
+    "typescript": "^5.5.4",
+    "vite": "^5.3.5",
+    "wait-on": "^7.2.0"
+  },
+  "build": {
+    "appId": "world.forge.app",
+    "productName": "WorldForge",
+    "files": [
+      "dist/**",
+      "dist-electron/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "dependencies": {
+    "@fontsource/noto-serif-sc": "^5.3.1",
+    "three": "^0.187.0"
+  }
+}
+

@@ -1,0 +1,164 @@
+.plot-board { display:flex; flex:1; flex-direction:column; min-width:0; min-height:0; background:var(--bg-app); }
+.plot-toolbar {
+  display:flex; align-items:center; flex-wrap:wrap; flex:none; min-width:0; gap:7px 13px;
+  padding:8px 13px; border-bottom:1px solid var(--border-subtle); background:var(--bg-surface);
+}
+.plot-toolbar h1 { flex:none; margin:0; font-size:15px; font-weight:700; }
+.plot-filters { display:flex; flex:1; min-width:120px; align-items:center; gap:5px; overflow-x:auto; scrollbar-width:thin; }
+.plot-actions { display:flex; flex:none; flex-wrap:wrap; gap:5px; margin-left:auto; }
+.plot-toolbar button, .plot-status button {
+  display:inline-flex; align-items:center; gap:4px; padding:4px 7px; min-height:29px;
+  border:1px solid var(--border-subtle); white-space:nowrap; font-size:12px;
+}
+.plot-toolbar .plot-route-toggle { font-size:13px; font-weight:750; }
+.plot-actions button:is([aria-pressed="true"],[aria-expanded="true"]), .plot-toolbar .plot-route-toggle[aria-pressed="true"] { color:var(--accent-primary); border-color:var(--accent-primary); background:var(--bg-active); }
+.plot-filters button { flex:none; max-width:160px; }
+.plot-filter-item { display:flex; align-items:center; flex:none; border:1px solid var(--border-subtle); border-radius:var(--writing-radius); }
+.plot-toolbar .plot-filter-item button { border:0; }
+.plot-filters button[aria-pressed="false"] { opacity:.55; text-decoration:line-through; }
+.plot-filters button span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.plot-filters i { flex:none; width:7px; height:7px; border-radius:50%; background:var(--plot-color); }
+.plot-structure {
+  display:flex; align-items:center; gap:8px; padding:6px 13px; min-width:0;
+  border-bottom:1px solid var(--border-subtle); background:var(--bg-surface);
+}
+.plot-structure-list { display:flex; align-items:center; gap:7px; flex:1; min-width:0; overflow-x:auto; padding:2px; }
+.plot-structure-item { display:flex; align-items:center; flex:none; gap:3px; padding:2px 4px; border:1px solid var(--border-subtle); border-radius:var(--writing-radius); background:var(--bg-app); }
+.plot-structure-item[data-act] { border-left:3px solid var(--act-color); }
+.plot-structure-item :is(.plot-name,.plot-name-input) { max-width:180px; }
+.plot-add-act, .plot-edit-structure { display:flex; align-items:center; gap:4px; flex:none; min-height:30px; padding:4px 8px; border:1px solid var(--border-subtle); }
+.plot-add-act { justify-content:center; min-width:30px; padding-inline:4px; }
+.writing-app .plot-edit-structure[aria-pressed="true"], .writing-app .plot-edit-line[aria-pressed="true"] { color:var(--accent-primary); background:var(--bg-active); }
+.plot-delete { display:inline-grid; place-items:center; flex:none; width:26px; min-height:24px; color:var(--text-muted); }
+.writing-app .plot-delete:hover { color:var(--accent-danger); }
+.plot-chapter-heading { display:flex; align-items:start; gap:2px; min-width:0; max-width:var(--plot-chapter-max); }
+.plot-chapter-grip { display:grid; place-items:center; flex:none; width:18px; height:25px; cursor:grab; color:var(--text-muted); }
+.plot-chapter-grip svg { pointer-events:none; }
+.plot-chapter-grip:active { cursor:grabbing; }
+.plot-act-select { width:calc(100% - 8px); max-width:165px; margin:4px; padding:2px 4px; border:1px solid var(--border-subtle); border-radius:var(--writing-radius); background:var(--bg-app); color:var(--text-secondary); font-size:11px; }
+[data-structure-target][data-drop] { outline:2px solid var(--accent-primary); outline-offset:-2px; }
+[data-act="0"] { --act-color:#4d4743; }
+[data-act="1"] { --act-color:#783f55; }
+[data-act="2"] { --act-color:#3f554b; }
+[data-plot-color="burgundy"] { --plot-color:light-dark(#913e57,#d78da4); }
+[data-plot-color="green"] { --plot-color:light-dark(#416f55,#8bb895); }
+[data-plot-color="blue"] { --plot-color:light-dark(#3f6388,#8cafd2); }
+[data-plot-color="amber"] { --plot-color:light-dark(#855e28,#dbb16d); }
+[data-plot-color="violet"] { --plot-color:light-dark(#6c548c,#b99fd7); }
+[data-plot-color="teal"] { --plot-color:light-dark(#346e70,#7dbabb); }
+[data-plot-color="russet"] { --plot-color:light-dark(#914b39,#d8987f); }
+[data-plot-color="indigo"] { --plot-color:light-dark(#514f96,#a9a5e5); }
+[data-plot-color="olive"] { --plot-color:light-dark(#636b38,#b4ba78); }
+[data-plot-color="rose"] { --plot-color:light-dark(#984c74,#da99bf); }
+[data-plot-color="slate"] { --plot-color:light-dark(#525e70,#a4b3c8); }
+[data-plot-color="plum"] { --plot-color:light-dark(#74465f,#c794b1); }
+[data-plot-color="bronze"] { --plot-color:light-dark(#796547,#c6af89); }
+[data-plot-color="pine"] { --plot-color:light-dark(#356651,#7cb6a1); }
+.plot-body { display:flex; flex:1; min-height:0; min-width:0; position:relative; }
+.plot-scroll { flex:1; min-width:0; min-height:0; overflow:auto; container-type:inline-size; scrollbar-color:var(--border-subtle) transparent; }
+.plot-grid {
+  --plot-line-min:112px; --plot-line-max:clamp(136px, 32cqi, 256px);
+  --plot-chapter-min:144px; --plot-chapter-max:clamp(172px, 46cqi, 332px);
+  --plot-cell-padding:5px;
+  width:max-content; border-collapse:separate; border-spacing:0;
+  text-align:left;
+}
+.plot-grid.compact { --plot-line-min:100px; --plot-chapter-min:122px; --plot-cell-padding:3px; }
+.plot-grid thead { position:sticky; z-index:3; top:0; }
+.plot-grid :is(th,td) { border-right:1px solid var(--border-subtle); border-bottom:1px solid var(--border-subtle); }
+.plot-grid thead th { padding:var(--plot-cell-padding) 8px; background:var(--bg-hover); }
+.plot-grid .plot-sticky { position:sticky; z-index:2; left:0; min-width:var(--plot-line-min); background:var(--bg-hover); }
+.plot-grid thead .plot-sticky { z-index:4; vertical-align:top; color:var(--text-secondary); font-size:11px; font-weight:500; }
+.plot-grid .plot-acts th { padding:3px 6px; font-size:11px; }
+.plot-grid .plot-acts [data-act] { color:#fff9f5; background:var(--act-color); }
+.plot-acts th > span { display:block; contain:inline-size; overflow-wrap:anywhere; }
+.plot-grid .plot-chapter { min-width:var(--plot-chapter-min); vertical-align:top; }
+.writing-app .plot-chapter-heading [aria-current] { color:var(--accent-primary); background:var(--bg-active); }
+.plot-grid .plot-line-heading { padding:var(--plot-cell-padding) 8px; vertical-align:top; border-left:3px solid var(--plot-color); }
+.plot-chapter small, .plot-line-heading small { display:block; padding:0 4px; color:var(--text-secondary); font-size:11px; font-weight:400; }
+.plot-name, .plot-name-input {
+  display:block; padding:3px 4px;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; font-size:13px; font-weight:650;
+}
+.plot-grid .plot-name { min-width:0; white-space:normal; overflow-wrap:anywhere; }
+.plot-line-title { display:flex; align-items:start; gap:4px; max-width:var(--plot-line-max); }
+.plot-grid .plot-name-input { width:auto; min-width:5ch; field-sizing:content; }
+.plot-grid .plot-act-select { contain:inline-size; }
+.writing-app .plot-edit-line {
+  display:grid; place-items:center; flex:none; width:24px; height:24px; margin-inline-start:auto; color:var(--text-secondary);
+}
+.plot-name-input {
+  width:100%; min-width:0; border:1px solid var(--border-subtle); border-radius:var(--writing-radius);
+  background:var(--bg-surface); color:var(--text-primary);
+}
+.plot-grid td { position:relative; padding:var(--plot-cell-padding); vertical-align:top; }
+.plot-grid td[data-drop] { background:var(--bg-active); box-shadow:inset 0 0 0 2px var(--accent-primary); }
+.writing-app .plot-card {
+  display:grid; width:100%; min-width:0; gap:4px; padding:8px 9px; margin-bottom:5px;
+  contain:inline-size;
+  border:1px solid var(--border-subtle); border-inline-start:3px solid var(--plot-color);
+  border-radius:var(--writing-radius); background:var(--bg-surface); text-align:left; cursor:grab;
+}
+.writing-app .plot-card:active { cursor:grabbing; }
+.plot-card strong, .plot-synopsis {
+  min-width:0; overflow:hidden; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+}
+.plot-card strong { font-size:13px; }
+.plot-synopsis { color:var(--text-secondary); font-size:12px; -webkit-line-clamp:3; }
+.plot-card-tags { display:flex; flex-wrap:wrap; gap:4px; min-width:0; }
+.plot-card-tags:empty { display:none; }
+.plot-card-tags span {
+  max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:1px 5px;
+  background:var(--bg-hover); color:var(--text-secondary); border-radius:4px; font-size:10px;
+}
+.plot-card-tags [data-status="draft"] { background:color-mix(in srgb,#ad783d 16%,var(--bg-surface)); }
+.plot-card-tags [data-status="final"] { background:color-mix(in srgb,#5e856a 19%,var(--bg-surface)); }
+.plot-card-tags [data-status="revised"] { background:color-mix(in srgb,#53779e 18%,var(--bg-surface)); }
+.plot-add { display:grid; place-items:center; width:100%; min-height:24px; opacity:0; color:var(--text-secondary); }
+.plot-grid td:hover .plot-add, .plot-add:focus-visible { opacity:1; }
+.writing-app td[data-empty] .plot-add {
+  position:absolute; inset:3px; width:auto; min-height:0; opacity:1; color:var(--text-secondary);
+}
+.plot-chapter-actions {
+  display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; padding:7px 10px; border-top:1px solid var(--border-subtle);
+  font-size:12px; color:var(--text-secondary);
+}
+.plot-chapter-actions :is(strong,.plot-chapter-summary) {
+  max-width:min(100%,225px); min-width:0; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.plot-chapter-actions strong { color:var(--text-primary); }
+.plot-chapter-actions button, .plot-create-chapter { display:inline-flex; align-items:center; gap:5px; min-height:28px; padding:4px 7px; }
+.writing-app .plot-create-chapter { border:1px dashed var(--border-subtle); color:var(--accent-primary); }
+.plot-chapter-actions .plot-create-chapter { margin-inline-start:auto; }
+.plot-empty { display:grid; flex:1; justify-items:center; align-content:center; gap:8px; padding:25px; color:var(--text-secondary); text-align:center; }
+.plot-empty h2 { margin:0; color:var(--text-primary); font-size:17px; }
+.plot-empty p { margin:0; }
+.plot-detail {
+  display:flex; flex:0 0 min(306px,37%); flex-direction:column; min-height:0; min-width:0;
+  border-left:1px solid var(--border-subtle); background:var(--bg-surface);
+}
+.plot-detail header { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-bottom:1px solid var(--border-subtle); }
+.plot-detail h2 { margin:0; font-size:14px; }
+.plot-detail .plot-fields { flex:1; min-height:0; overflow:auto; padding:12px; align-content:start; }
+.plot-detail footer { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; padding:9px 12px; border-top:1px solid var(--border-subtle); }
+.plot-detail textarea { resize:vertical; }
+.plot-date { display:grid; min-width:0; gap:6px; margin:0; padding:0; border:0; }
+.plot-date legend { padding:0; color:var(--text-secondary); }
+.plot-date-parts { display:grid; grid-template-columns:minmax(0,1.35fr) repeat(2,minmax(0,1fr)); gap:6px; }
+.plot-date-parts label { font-size:11px; }
+.plot-date-parts input { font-size:13px; font-variant-numeric:tabular-nums; }
+.writing-form .plot-date-parts input[aria-invalid="true"] { border-color:var(--accent-danger); }
+.plot-date-error { margin:0; color:var(--accent-danger); font-size:12px; }
+.plot-clear-date { justify-self:start; color:var(--text-secondary); font-size:11px; }
+.plot-status {
+  display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:29px; padding:4px 13px;
+  border-top:1px solid var(--border-subtle); color:var(--text-secondary); font-size:11px;
+}
+.plot-status > div { display:flex; align-items:center; gap:5px; }
+.plot-status button { font-size:11px; min-height:23px; padding:2px 5px; }
+@media (max-width:690px) {
+  .plot-detail { position:absolute; z-index:5; inset:0 0 0 auto; width:min(306px,calc(100% - 24px)); box-shadow:var(--shadow-popover); }
+  .plot-filters { order:3; flex-basis:100%; }
+  .plot-toolbar { padding-inline:8px; }
+}
+@media (hover:none) { .plot-add { opacity:1; } }
