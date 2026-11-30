@@ -1,7 +1,8 @@
 import { icon } from './icons.js';
 import { initialState, createDocument, openDocument, closeDocument, searchableText, toolInfo, uid } from './store.js';
 import { validateWorkbench } from '../../../electron/workbench-model';
-import { renderEditor, bindEditor, cardCover } from './editors.js';
+import { prunePoolReferences } from '../../../electron/entry-pool-model';
+import { renderEditor, bindEditor, cardCover, renderCardPreview } from './editors.js';
 import { setCanvasDocumentDrag } from './canvas.js';
 import { bindToolStrips, renderToolStrip } from './tool-overflow.js';
 import forest from './art/forest.webp';
@@ -50,7 +51,7 @@ const editorScroll = new Map();
 const timelineReturns = new Map();
 const splitPairs = new Map();
 const selectedDocuments = new Set();
-let documentMenu;
+let documentMenu, referencePreview;
 let mobileTreeOpen = false;
 let saveTimer, toastTimer, returnFocus, stopped = false;
 let changed = 0, saved = 0, saving = null, error = '';
@@ -145,6 +146,7 @@ function rememberWorkspace() {
 function setWorkspace(id) {
   const target = state.workspaces.find(item => item.id === id);
   if (!target || target.id === state.activeWorkspaceId) return;
+  referencePreview = null;
   rememberWorkspace();
   state.activeWorkspaceId = target.id;
   state.openIds = [...target.openIds];
@@ -291,19 +293,22 @@ function documentRow(doc, dragToCanvas) {
   </li>`;
 }
 
-function folderRows(matches, row, parentId = null) {
+function folderRows(matches, row, selectedFolder, parentId = null) {
   return state.folders.filter(folder => (folder.parentId || null) === parentId).map(folder => {
-    const children = folderRows(matches, row, folder.id);
+    const children = folderRows(matches, row, selectedFolder, folder.id);
     const documents = matches.filter(doc => doc.folderId === folder.id);
     if (query.trim() && !documents.length && !children) return '';
     const visible = !folder.collapsed || Boolean(query.trim());
-    return `<li class="folder"><div class="folder-heading ${state.activeFolder === folder.id ? 'folder-selected' : ''}">
+    return `<li class="folder"><div class="folder-heading ${selectedFolder === folder.id ? 'folder-selected' : ''}">
       <button class="folder-toggle" aria-expanded="${visible}" data-action="toggle-folder" data-id="${folder.id}" title="${escape(folder.name)}">
         ${icon('chevron', visible ? 'rotated' : '')}${icon('folder')}<span>${escape(folder.name)}</span>
       </button><button class="row-menu" data-action="folder-menu" data-id="${folder.id}" aria-label="管理文件夹 ${escape(folder.name)}">${icon('more')}</button>
     </div>${visible ? `<ul class="folder-contents">${children}${documents.map(row).join('')}${!documents.length && !children ? '<li class="folder-empty">空文件夹</li>' : ''}</ul>` : ''}</li>`;
   }).join('');
 }
+
+let lastSidebarDocument;
+let lastSidebarFolder;
 
 function renderSidebar() {
   const container = scope.querySelector('#sidebar-content');
@@ -314,10 +319,24 @@ function renderSidebar() {
   const matches = state.docs.filter(doc => !search || searchableText(doc).includes(search))
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
   const folders = new Set(state.folders.map(folder => folder.id));
-  const dragToCanvas = state.docs.some(item => item.id === state.activeDocId && item.kind === 'canvas');
+  const active = state.docs.find(doc => doc.id === state.activeDocId);
+  const selectedFolder = active ? active.folderId : state.activeFolder;
+  if (active?.id !== lastSidebarDocument || active?.folderId !== lastSidebarFolder) {
+    lastSidebarDocument = active?.id;
+    lastSidebarFolder = active?.folderId;
+    const visited = new Set();
+    for (let id = active?.folderId; id && !visited.has(id);) {
+      const folder = state.folders.find(item => item.id === id);
+      if (!folder) break;
+      visited.add(id);
+      folder.collapsed = false;
+      id = folder.parentId;
+    }
+  }
+  const dragToCanvas = active?.kind === 'canvas';
   const row = doc => documentRow(doc, dragToCanvas);
   const rootRows = matches.filter(doc => !folders.has(doc.folderId)).map(row).join('');
-  const rows = folderRows(matches, row) + rootRows;
+  const rows = folderRows(matches, row, selectedFolder) + rootRows;
   container.innerHTML = rows ? `<ul class="document-tree">${rows}</ul>` : `<p class="sidebar-empty">${search ? '未找到匹配的文档' : '暂无文档'}</p>`;
   container.scrollTop = scroll;
 }
@@ -347,6 +366,22 @@ function panel(doc) {
   </article>`;
 }
 
+function referencePanel(doc) {
+  return `<aside class="document-panel module-card card-panel reference-preview-panel" aria-label="引用卡片">
+    <header class="panel-header"><div class="panel-controls">
+      <button type="button" class="icon-button" data-action="close-reference" aria-label="关闭引用卡片" title="关闭引用卡片">${icon('close')}</button>
+    </div></header>
+    <div class="panel-body">${renderCardPreview(doc, state, { includePools: false })}</div>
+  </aside>`;
+}
+
+function closeReferencePreview() {
+  const { propertyId } = referencePreview;
+  referencePreview = null;
+  render();
+  root.querySelector(`[data-preview-reference="${propertyId}"]`)?.focus({ preventScroll: true });
+}
+
 function welcome() {
   return `<section class="welcome module-card"><div class="welcome-emblem">${icon('leaf')}</div>
     <h2>尚未打开文档</h2><p>从左侧文档树选择一项，或新建文档。</p>
@@ -361,6 +396,7 @@ function splitPair() {
 }
 
 function displayPair(left, right) {
+  referencePreview = null;
   splitPairs.set(state.activeWorkspaceId, [left, right]);
   openDocument(state, left);
   openDocument(state, right);
@@ -449,7 +485,13 @@ function render() {
   panelLifetime?.abort();
   panelLifetime = new AbortController();
   const doc = state.docs.find(item => item.id === state.activeDocId);
-  const pair = splitPair();
+  const reference = referencePreview && doc?.id === referencePreview.sourceId
+    ? doc.properties.find(property => property.id === referencePreview.propertyId)
+    : null;
+  const previewCard = reference && state.docs.find(item => item.kind === 'card' && item.id === reference.value);
+  if (!previewCard) referencePreview = null;
+  const pair = previewCard ? null : splitPair();
+  const split = Boolean(pair || previewCard);
   const displayed = pair ? pair.map(id => state.docs.find(item => item.id === id)).filter(Boolean) : doc ? [doc] : [];
   scope.host.dataset.settingTheme = state.appearance;
   const treeOpen = narrowLayout.matches ? mobileTreeOpen : state.sidebarOpen;
@@ -471,14 +513,14 @@ function render() {
       <button type="button" id="save-label" class="text-button" data-action="retry" aria-live="polite" hidden disabled></button>
       ${backgroundPicker()}
       <div class="ambient-radio" data-ambient-radio></div>
-      ${doc && state.docs.length > 1
-        ? `<button type="button" class="toolbar-icon" data-action="split-cards" aria-pressed="${Boolean(pair)}"
-          aria-label="${pair ? '结束并排' : '并排显示文档'}" title="${pair ? '结束并排' : '并排显示文档'}">${icon('split')}</button>` : ''}
+      ${doc && (state.docs.length > 1 || split)
+        ? `<button type="button" class="toolbar-icon" data-action="split-cards" aria-pressed="${split}"
+          aria-label="${split ? '结束并排' : '并排显示文档'}" title="${split ? '结束并排' : '并排显示文档'}">${icon('split')}</button>` : ''}
       <span data-ink-entry></span>
     </div>
     ${windowButtons()}
   </header>
-  <div class="app-layout module-columns ${treeOpen ? '' : 'sidebar-hidden'}" data-document-layout="${pair ? 'split' : doc ? 'single' : 'empty'}">
+  <div class="app-layout module-columns ${treeOpen ? '' : 'sidebar-hidden'}" data-document-layout="${split ? 'split' : doc ? 'single' : 'empty'}">
     <aside class="sidebar module-card" id="document-sidebar" aria-label="文档树">
       <div class="sidebar-top">
         <div class="search-box">${icon('search')}<input id="document-search" aria-label="搜索文档" placeholder="搜索文档…" value="${escape(query)}"></div>
@@ -491,7 +533,7 @@ function render() {
       </div>
     </aside>
     <section class="workspace" aria-label="当前文档">
-      ${displayed.length ? `<div class="workspace-documents" ${pair ? 'data-split' : ''}>${displayed.map(panel).join('')}</div>` : welcome()}
+      ${displayed.length ? `<div class="workspace-documents" ${split ? 'data-split' : ''}>${displayed.map(panel).join('')}${previewCard ? referencePanel(previewCard) : ''}</div>` : welcome()}
     </section>
   </div>`;
 
@@ -513,6 +555,7 @@ function render() {
   scope.querySelector('#sidebar-content').scrollTop = treeScroll;
   scope.querySelector('#document-search').addEventListener('input', event => { query = event.target.value; renderSidebar(); });
   for (const item of displayed) bindPanel(item);
+  if (referencePreview) root.querySelector(`[data-preview-reference="${referencePreview.propertyId}"]`)?.setAttribute('aria-pressed', 'true');
 }
 
 function bindPanel(doc) {
@@ -525,6 +568,12 @@ function bindPanel(doc) {
   bindEditor(activePanel, doc, {
     state, scope, signal: panelLifetime.signal, track, labelUploads, confirmDelete, touch, render, toast,
     formModal, showModal, closeModal, labelField, changeTitle, openDocument: showDocument, openCard: showDocument, flush,
+    previewReference(propertyId) {
+      if (referencePreview?.propertyId === propertyId) return closeReferencePreview();
+      referencePreview = { sourceId: doc.id, propertyId };
+      render();
+      root.querySelector('[data-action="close-reference"]')?.focus({ preventScroll: true });
+    },
     loadChapters: options.loadChapters,
     createMap: () => createNew('map'),
     openCardFromTimeline(cardId, timelineId, eventId) {
@@ -583,6 +632,15 @@ function showDocument(id, focus = false, replaceCurrent = false) {
   const doc = state.docs.find(item => item.id === id);
   if (!doc) return;
   const pair = splitPair();
+  if (referencePreview && id !== state.activeDocId) {
+    referencePreview = null;
+    if (pair?.includes(id)) {
+      activatePanel(id);
+      render();
+      focusTab(id, focus);
+      return;
+    }
+  }
   if (pair?.includes(id) && !mobileTreeOpen) {
     activatePanel(id);
     focusTab(id, focus);
@@ -1006,7 +1064,8 @@ function showDocumentMenu(doc, trigger, x, y) {
 
 function deleteDocument(doc) {
   const id = doc.id;
-  showModal(`<header class="modal-header"><div>${icon('trash')}<h2>删除文档？</h2></div><button class="icon-button" data-close aria-label="关闭">${icon('close')}</button></header><div class="dialog-form"><p>「${escape(doc.title)}」的内容会被删除。${doc.kind === 'card' ? '对应条目及其关系也会删除，地图标记将取消对该条目的关联。' : '引用它的卡片将显示关联文档已删除。'}</p><footer><button class="button subtle" data-cancel>取消</button><button class="button danger" id="confirm-delete">确认删除</button></footer></div>`, 'small-modal');
+  showModal(`<header class="modal-header"><div>${icon('trash')}<h2>删除文档？</h2></div><button class="icon-button" data-close aria-label="关闭">${icon('close')}</button></header><div class="dialog-form"><p>「${escape(doc.title)}」的内容会被删除。${doc.kind === 'card' ? '对应条目及其关系也会删除，地图标记将取消对该条目的关联。' : doc.kind === 'entry-pool'
+      ? '其他卡片中引用此词条池的选择也会清空。' : '引用它的卡片将显示关联文档已删除。'}</p><footer><button class="button subtle" data-cancel>取消</button><button class="button danger" id="confirm-delete">确认删除</button></footer></div>`, 'small-modal');
   const cancel = modalRoot.querySelector('[data-cancel]');
   cancel.onclick = closeModal;
   cancel.focus();
@@ -1029,6 +1088,7 @@ function deleteDocument(doc) {
       }
     }
     state.docs = state.docs.filter(d => d.id !== id);
+    if (doc.kind === 'entry-pool') prunePoolReferences(state.docs);
     selectedDocuments.delete(id);
     detachTab(id);
     for (const workspace of state.workspaces) closeDocument(workspace, id);
@@ -1125,7 +1185,9 @@ root.addEventListener('click', e => {
     try { localStorage.setItem(backgroundPreference, background); } catch {}
   }
   if (action === 'home') void options.onHome();
+  if (action === 'close-reference') return closeReferencePreview();
   if (action === 'split-cards') {
+    if (referencePreview) return closeReferencePreview();
     if (splitPair()) {
       splitPairs.delete(state.activeWorkspaceId);
       render();
@@ -1207,6 +1269,11 @@ window.addEventListener('keydown', e => {
     mobileTreeOpen = false;
     render();
     scope.querySelector('[data-action="toggle-sidebar"]')?.focus();
+    return;
+  }
+  if (e.key === 'Escape' && active?.closest('.reference-preview-panel')) {
+    e.preventDefault();
+    closeReferencePreview();
     return;
   }
   if (active?.matches('[role="tab"]')) {

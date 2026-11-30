@@ -57,8 +57,7 @@ function radarView(doc,state) {
   const gradientId = 'radar-' + uid();
   const collapsed = Boolean(doc.radarControlsHidden), toggle = collapsed ? '显示参数' : '隐藏参数';
   return `<div class="radar-editor">
-    <figure class="radar-display"><svg data-radar-plot="${gradientId}" viewBox="0 0 360 300" role="img" aria-label="属性雷达图">${radarGraphic(doc.axes,gradientId)}</svg>
-      <figcaption>拖动图上的点，或直接输入数值。</figcaption></figure>
+    <figure class="radar-display"><svg data-radar-plot="${gradientId}" viewBox="0 0 360 300" role="img" aria-label="属性雷达图">${radarGraphic(doc.axes,gradientId)}</svg></figure>
     <div class="radar-controls" ${collapsed ? 'data-radar-collapsed' : ''}>
       <div class="radar-control-bar">
         <select data-radar-preset aria-label="雷达图预设" ${collapsed ? 'hidden' : ''}>${radarPresetOptions(doc,state)}</select>

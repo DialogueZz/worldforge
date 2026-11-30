@@ -1,8 +1,8 @@
-import { displayYear, escape, eventDate, eventAttributeLinks, eventAttributeKinds, tagNames, timelineConflicts,
+import { displayYear, escape, eventDate, eventAttributeLinks, eventAttributeKinds, timelineConflicts,
   titleOf, validYear, worldLine } from './timeline-model.js';
 
 export const viewNames = { track:'轨道', tree:'树形', metro:'地铁', narrative:'叙事', graph:'关系图', table:'表格' };
-export const groupKinds = { line:'故事线', tag:'标签', single:'单轨' };
+export const groupKinds = { line:'故事线', single:'单轨' };
 export const usageNames = { main:'正文', flashback:'回忆', prophecy:'预言' };
 export const factionNames = { ally:'同盟', enemy:'敌对', vassal:'从属' };
 const empty = message => `<p class="timeline-empty-message">${message}</p>`;
@@ -36,9 +36,9 @@ export function axisRows(events, kind, model) {
     return [{...worldLine,color:'var(--timeline-gold)',events:events.filter(event=>!assigned.has(event))},...rows];
   }
   const hidden = new Set(model.doc.hiddenEntities ?? []);
-  const tracks = grouped(events,event => kind === 'tag'
-    ? tagNames(model.state,event) : eventAttributeLinks(event,cards).filter(link=>link.attributeId===kind&&cards.has(link.cardId)&&!hidden.has(link.cardId)).map(link=>link.cardId));
-  const rows = [...tracks].map(([id,items])=>({ key:id,label:kind==='tag'?id:cards.get(id)?.title,
+  const tracks = grouped(events,event => eventAttributeLinks(event,cards)
+    .filter(link=>link.attributeId===kind&&cards.has(link.cardId)&&!hidden.has(link.cardId)).map(link=>link.cardId));
+  const rows = [...tracks].map(([id,items])=>({ key:id,label:cards.get(id)?.title,
     lifespan:cards.get(id)?.lifespan, events:items }));
   return rows;
 }
@@ -172,7 +172,6 @@ function table(events, model, view) {
     const links=eventAttributeLinks(event,model.cards);
     const value={ title:titleOf(event), year:eventDate(event,model.calendar),
       lines:model.lines.filter(line=>event.lineIds?.includes(line.id)).map(line=>line.name).join('、'),
-      tags:tagNames(model.state,event).join('、'),
       ...Object.fromEntries(eventAttributeKinds(model.state).map(([kind])=>[kind,links.filter(link=>link.attributeId===kind)
         .map(link=>model.cards.get(link.cardId)?.title).filter(Boolean).join('、')])),
       chapters:[...new Set(entries.filter(entry=>entry.eventId===event.id).map(entry=>model.chapters.find(chapter=>chapter.id===entry.chapterId)?.title).filter(Boolean))].join('、'),
@@ -188,14 +187,14 @@ function table(events, model, view) {
   return `<div class="timeline-table-wrap"><table><thead><tr>${keys.map(id=>`<th scope="col" aria-sort="${key===id?(view.desc?'descending':'ascending'):'none'}">
     <button type="button" data-timeline-sort="${id}">${columns[id]}${key===id?(view.desc?' ↓':' ↑'):''}</button></th>`).join('')}</tr></thead>
     <tbody>${visible.map(({event,value})=>`<tr>${keys.map(id=>{
-      const field={title:'title',year:'year',tags:'lane'}[id];
+      const field={title:'title',year:'year'}[id];
       return `<td ${field&&!view.present?`tabindex="0" data-table-edit="${field}" data-table-event="${event.id}" title="双击或按 Enter 编辑"`:''}>
         ${id==='title'?eventButton(event):escape(value[id]||'—')}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 
 export function tableColumns(state) {
-  return {title:'事件',year:'起止日期',lines:'故事线',tags:'标签',...Object.fromEntries(eventAttributeKinds(state)),chapters:'章节',status:'状态'};
+  return {title:'事件',year:'起止日期',lines:'故事线',...Object.fromEntries(eventAttributeKinds(state)),chapters:'章节',status:'状态'};
 }
 
 function graph(events, model, view) {

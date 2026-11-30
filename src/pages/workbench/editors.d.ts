@@ -22,4 +22,5 @@ export interface CardPreviewState {
 
 export function cardCover(card: SettingCard): string;
 export function cardPropertyRows(card: SettingCard, docs: SettingDocument[]): { key: string; value: string }[];
-export function renderCardPreview(card: SettingCard, state: CardPreviewState): string;
+export function bindPoolDetails(el: HTMLElement, signal: AbortSignal): void;
+export function renderCardPreview(card: SettingCard, state: CardPreviewState, options?: { includePools?: boolean }): string;

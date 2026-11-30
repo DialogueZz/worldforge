@@ -29,7 +29,7 @@ export function applyCardTemplate(state, card, template) {
     }
   }
 
-  for (const key of ['title', 'category', 'subtype', 'aliases', 'image', 'entryType', 'body', 'summary', 'tags']) {
+  for (const key of ['title', 'category', 'subtype', 'aliases', 'image', 'entryType', 'body', 'summary', 'tags', 'removedCardFields']) {
     if (source[key] === undefined) delete card[key];
     else card[key] = source[key];
   }

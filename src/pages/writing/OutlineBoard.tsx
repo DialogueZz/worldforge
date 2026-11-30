@@ -277,15 +277,13 @@ export function OutlineBoard({ outline, chapters, activeChapter, chapterActions,
       }} /> : <div className="plot-body">
       {chapters.length ? <div className="plot-scroll" ref={tableScroll} tabIndex={0} aria-label="按故事线与章节排列的情节">
         <table className={`plot-grid ${outline.compact ? 'compact' : ''}`}>
-          <colgroup><col /></colgroup>
-          {outline.showActs ? actBands.map((band, index) => <colgroup key={index} span={band.span} />)
-            : <colgroup span={visibleChapters.length} />}
+          <colgroup><col className="plot-line-column" />{visibleChapters.map(chapter => <col key={chapter.id} className="plot-chapter-column" />)}</colgroup>
           <thead>
             {outline.showActs && <tr className="plot-acts"><th className="plot-sticky" scope="col">结构</th>
               {actBands.map((band,index) => {
                 const act = band.id ? actsById.get(band.id) : undefined;
                 return <th key={index} colSpan={band.span} scope="colgroup" data-act={act ? act.index % 3 : undefined}
-                  {...(act && actDropProps(act.id))}>{act && <span>{act.name}</span>}</th>;
+                  {...(act && actDropProps(act.id))}>{act?.name}</th>;
               })}</tr>}
             <tr><th className="plot-sticky" scope="col">故事线</th>{visibleChapters.map((chapter, index) => <th className="plot-chapter" key={chapter.id} scope="col">
               <div className="plot-chapter-heading">

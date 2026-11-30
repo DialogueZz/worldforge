@@ -126,10 +126,6 @@ kbd{font:10px var(--sans);padding:3px 5px;color:#819078;background:#d4dfbe08;bor
 .card-intro .eyebrow{font-size:8px;letter-spacing:1.8px;color:#9da985}
 .card-meta{margin-top:13px}
 .card-name{font-family:var(--serif);font-size:25px;line-height:1.6;font-weight:500;letter-spacing:1px;margin:14px 0 12px;color:#edf0e0;overflow-wrap:anywhere}
-.alias-row{display:flex;gap:5px;align-items:center;color:#a4b094;font-size:10px;margin-bottom:18px}
-.alias-row>.icon{width:12px;height:12px}
-.alias-row>span{white-space:nowrap}
-.alias-row input{padding:3px 5px;min-width:0;width:100%;border:0;background:none;font-size:10px;color:#91a184}
 .properties{margin:6px 0}
 .property-row{display:flex;align-items:center;gap:4px;font-size:10px;margin-bottom:5px}
 .property-row input{padding:4px 0;background:none;border:0;font-size:10px;min-width:0}
@@ -152,7 +148,7 @@ kbd{font:10px var(--sans);padding:3px 5px;color:#819078;background:#d4dfbe08;bor
 .section-heading .icon-button{width:19px;height:19px;opacity:0}
 .card-section:hover .section-heading .icon-button,.section-heading .icon-button:focus{opacity:.6}
 .section-heading .icon{width:12px;height:12px}
-.card-section textarea{display:block;width:100%;resize:none;min-height:92px;max-height:1000px;overflow-y:auto;background:none;border:0;color:#aebca1;padding:0;font-size:12px;line-height:2.1;letter-spacing:.2px}
+.card-section textarea{display:block;width:100%;resize:none;min-height:92px;field-sizing:content;overflow:hidden;overflow-wrap:anywhere;background:none;border:0;color:#aebca1;padding:0;font-size:12px;line-height:2.1;letter-spacing:.2px}
 .add-section{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;padding:11px;border:1px dashed #c6d6a41f;border-radius:7px;color:#8e9f80;font-size:10px}
 .add-section:hover{background:#c6d6a408;color:#c6d6a4}
 .add-section .icon{width:13px;height:13px}
@@ -370,6 +366,37 @@ to{opacity:1;transform:translateY(0)}
 /* 角色卡内容与独立笔记 */
 
 .card-sections{--module-min-width:240px;--module-min-height:96px}
+.card-module-row.shared-module-row{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:stretch;
+  gap:0 20px;
+}
+.shared-module-row > .content-module{
+  flex:var(--module-grow,50) 1 min(100%,var(--module-min-width));
+  min-width:0;
+  width:auto;
+}
+.shared-module-row > .content-module[data-module-sized-height]{
+  height:auto;
+  min-height:min(var(--module-height),var(--module-height-limit));
+}
+.shared-module-row > .content-module[data-module-sized-height] > .module-content{overflow:visible}
+.shared-module-row > .content-module[data-module-sized-height] :is(.module-text,.module-media){height:auto}
+.shared-module-row > .content-module[data-module-sized-height] .module-media :is(img,video){max-height:var(--module-height-limit)}
+.content-module[data-module-dragging]{opacity:.55}
+.content-module[data-module-drop]::after{
+  content:'';
+  position:absolute;
+  z-index:3;
+  pointer-events:none;
+  border-radius:3px;
+  background:var(--focus);
+}
+.content-module[data-module-drop='left']::after{inset:0 auto 0 -9px;width:3px}
+.content-module[data-module-drop='right']::after{inset:0 -9px 0 auto;width:3px}
+.content-module[data-module-drop='above']::after{inset:-8px 0 auto;height:3px}
+.content-module[data-module-drop='below']::after{inset:auto 0 -8px;height:3px}
 .content-module{
   position:relative;
   width:clamp(min(100%,var(--module-min-width)),var(--module-width,100%),100%);
@@ -384,7 +411,12 @@ to{opacity:1;transform:translateY(0)}
 .content-module[data-module-sized-height] > :not(.module-content){flex:none}
 .content-module[data-module-sized-height] > .module-content{flex:1;min-height:0;overflow:auto}
 .content-module[data-module-sized-height] :is(.module-text,.module-media){height:100%}
-.content-module[data-module-sized-height] .module-text textarea{height:100%;min-height:0;max-height:none;field-sizing:fixed}
+.content-module.text-module[data-module-sized-height]{
+  height:auto;
+  min-height:clamp(var(--module-min-height),var(--module-height),var(--module-height-limit));
+}
+.content-module.text-module[data-module-sized-height] > .module-content{overflow:visible}
+.content-module.text-module[data-module-sized-height] .module-text{height:auto}
 .content-module[data-module-sized-height] .module-media{display:flex;flex-direction:column}
 .content-module[data-module-sized-height] .module-media :is(img,video){flex:1;min-height:0;max-height:none}
 .content-module[data-module-sized-height] .linked-module-body{min-height:100%}
@@ -402,15 +434,26 @@ to{opacity:1;transform:translateY(0)}
 .content-module .section-heading>input{width:110px;min-width:0}
 .content-module .section-heading{margin-bottom:12px}
 .content-module [data-module-header][hidden],.module-title-restore[hidden]{display:none}
-.content-module > .module-title-restore:not([hidden]){display:grid;margin:0 0 4px auto}
-.module-kind{display:flex;align-items:center;gap:5px;color:#879b77;font-size:8px;white-space:nowrap}
-.module-kind .icon{width:12px;height:12px}
+.content-module > .module-title-restore:not([hidden]){display:flex;justify-content:flex-end;margin:0 0 4px}
+.module-actions [data-module-grip]{cursor:grab}
+.module-actions [data-module-grip]:active{cursor:grabbing}
 .module-actions{display:flex;flex:none;gap:1px;margin-inline-start:auto}
 .module-actions button{display:grid;place-items:center;width:23px;height:23px;border-radius:5px;color:#788b6d;font-size:11px}
 .module-actions button:hover:not(:disabled){background:#c6d6a414;color:#ceddb7}
 .module-actions button:disabled{opacity:.2}
 .module-actions button:last-child:hover{color:#e5a38f}
 .module-actions .icon{width:12px;height:12px}
+@media (hover: hover) {
+  [data-module-header] > .module-actions,
+  .content-module > .module-title-restore {
+    opacity: 0;
+  }
+  [data-module-header]:hover > .module-actions,
+  [data-module-header] > .module-actions:has(:focus-visible),
+  .content-module > .module-title-restore:is(:hover, :has(:focus-visible)) {
+    opacity: 1;
+  }
+}
 .module-text{padding:0}
 .module-text textarea{display:block;width:100%;min-height:110px;field-sizing:content;resize:none;overflow-y:auto;background:transparent;border:0;padding:0;color:#aebca1;font-size:12px;line-height:2.1;letter-spacing:.2px}
 .module-media{padding:0}
@@ -459,7 +502,7 @@ to{opacity:1;transform:translateY(0)}
 .note-toolbar label:hover{background:#c6d6a414}
 .note-toolbar .icon{width:12px;height:12px}
 
-@media(max-width:540px){.module-kind{display:none}
+@media(max-width:540px){
 .note-editor{padding:34px 22px}
 .note-title{font-size:25px}
 .note-gallery{grid-template-columns:1fr}

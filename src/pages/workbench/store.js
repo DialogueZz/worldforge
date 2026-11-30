@@ -8,6 +8,7 @@ export const toolInfo = {
   timeline: { label: '时间线', icon: 'timeline', title: '新时间线' },
   tree: { label: '关系树', icon: 'tree', title: '新关系树' },
   note: { label: '笔记', icon: 'note', title: '未命名笔记' },
+  'entry-pool': { label: '词条池', icon: 'book', title: '词条池' },
   ...embeddedTools,
 };
 const categorySeeds = [
@@ -23,6 +24,7 @@ const categorySeeds = [
 export function createDocument(kind, extra = {}) {
   const base = { id: uid(), kind, title: toolInfo[kind].title, folderId: null, createdAt: Date.now(), updatedAt: Date.now() };
   if (kind === 'card') Object.assign(base, { category: '角色', subtype: '角色', aliases: '', properties: [], sections: [], modules: [], image: '' });
+  if (kind === 'entry-pool') Object.assign(base, { poolTypes: [], activeTypeId: '' });
   if (kind === 'map') Object.assign(base, { mode: null, markers: [], image: '' });
   if (kind === 'canvas') Object.assign(base, { objects: [], color: '#f3f4e7', size: 3, tool: 'select' });
   if (kind === 'timeline') Object.assign(base, { events: [], zoom: 1 });
@@ -62,7 +64,7 @@ export function searchableText(doc) {
     ...(doc.properties || []).flatMap(p => [p.key, p.value]),
     ...(doc.sections || []).flatMap(s => [s.title, s.content]),
     ...(doc.modules || []).flatMap(m => [m.title, m.content, m.name]),
-    ...(doc.events || []).flatMap(e => [e.title, e.description, e.lane]),
+    ...(doc.events || []).flatMap(e => [e.title, e.description]),
     ...(doc.nodes || []).flatMap(n => [n.name, n.role, n.note]),
     ...(doc.annotations || []).flatMap(a => [a.title, a.content]),
     ...(doc.markers || []).flatMap(m => [m.title, m.description]),
@@ -72,6 +74,8 @@ export function searchableText(doc) {
     ...(doc.lines || []).flatMap(line => [line.speakerName, line.text]),
     ...(doc.columns || []).map(column => column.label),
     ...(doc.rows || []).flatMap(row => row.cells),
+    ...(doc.poolTypes || []).flatMap(type => [type.name, ...type.grades.map(grade => grade.name),
+      ...type.entries.flatMap(entry => [entry.name, entry.summary, entry.description])]),
     doc.asset?.name,
   ].join(' ').toLowerCase();
 }

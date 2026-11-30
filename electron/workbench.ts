@@ -1,4 +1,5 @@
 import db from './db';
+import { poolDocuments, resolvePoolType, selectedPoolEntries, type PoolDocument, type PoolReference } from './entry-pool-model';
 import { validateWorkbench } from './workbench-model';
 
 interface EntryRow {
@@ -13,6 +14,8 @@ interface EntryRow {
 }
 
 interface Property { id: string; key: string; value: string; type?: string }
+interface PoolProperty extends Property, PoolReference { type: 'entry-pool' }
+const isPoolProperty = (property: Property): property is PoolProperty => property.type === 'entry-pool';
 interface Section { title: string; content: string }
 interface Card {
   id: string;
@@ -71,17 +74,33 @@ function cardSections(card: Card) {
     .map(section => [section.title.trim(), section.content].filter(Boolean).join('\n')).join('\n\n');
 }
 
-function fieldsFor(card: Card, names: Map<string, string>) {
-  return Object.fromEntries(card.properties.filter(property => property.key.trim()).map(property => [
-    property.key, referenceTypes.has(property.type || '') ? names.get(property.value) ?? '' : property.value,
-  ]));
+function projectedPoolFields(card: Card, pools: ReadonlyMap<string, PoolDocument>) {
+  const fields = new Map<string, Set<string>>();
+  for (const property of card.properties) {
+    if (!isPoolProperty(property)) continue;
+    const type = resolvePoolType(property, pools);
+    if (!type) continue;
+    const entries = selectedPoolEntries(type, property.entryIds);
+    if (!entries.length) continue;
+    const values = fields.get(type.name) ?? new Set<string>();
+    for (const entry of entries) values.add(entry.name);
+    fields.set(type.name, values);
+  }
+  return [...fields].map(([key, values]) => [key, [...values].join('、')] as const);
 }
 
-function entryValues(card: Card, names: Map<string, string>) {
+function fieldsFor(card: Card, names: Map<string, string>, pools: ReadonlyMap<string, PoolDocument>) {
+  const ordinary = card.properties.filter(property => !isPoolProperty(property) && property.key.trim()).map(property => [
+    property.key, referenceTypes.has(property.type || '') ? names.get(property.value) ?? '' : property.value,
+  ] as const);
+  return Object.fromEntries([...projectedPoolFields(card, pools), ...ordinary]);
+}
+
+function entryValues(card: Card, names: Map<string, string>, pools: ReadonlyMap<string, PoolDocument>) {
   return [
     card.entryType || (own(categoryEntryTypes, card.category) ? categoryEntryTypes[card.category] : card.category),
     card.title.trim() || '未命名卡片', card.summary ?? '', [card.body, cardSections(card)].filter(Boolean).join('\n\n'),
-    card.tags ?? '', JSON.stringify(fieldsFor(card, names)), card.public ? 1 : 0,
+    card.tags ?? '', JSON.stringify(fieldsFor(card, names, pools)), card.public ? 1 : 0,
   ] as const;
 }
 
@@ -122,6 +141,7 @@ export function loadWorkbench(worldId: unknown) {
   const { links, byDocument } = inventory(world.id);
   const linkedIds = new Set(links.map(link => link.document_id));
   const docs = (state?.docs ?? []).filter((doc: any) => doc.kind !== 'card' || linkedIds.has(doc.id));
+  const pools = poolDocuments(docs);
   const cards = new Map<string, Card>(docs.filter((doc: any) => doc.kind === 'card').map((doc: Card) => [doc.id, doc]));
   const names = new Map([...byDocument].map(([id, entry]) => [id, entry.name]));
   for (const doc of state?.docs ?? []) {
@@ -139,18 +159,18 @@ export function loadWorkbench(worldId: unknown) {
       card.category = category;
       Object.assign(card, { subtype: category });
     }
-    const projection = entryValues(card, names);
+    const projection = entryValues(card, names, pools);
     const body = entry.content ?? '';
     if (projection[3] !== body) {
       const suffix = cardSections(card);
       card.body = suffix && body.endsWith(`\n\n${suffix}`) ? body.slice(0, -suffix.length - 2) : body;
     }
     const coreFields = readFields(entry.fields);
-    const projectedFields = fieldsFor(card, names);
+    const projectedFields = fieldsFor(card, names, pools);
     if (JSON.stringify(coreFields) !== JSON.stringify(projectedFields)) {
       const unmatched = new Set(Object.keys(coreFields));
       card.properties = card.properties.filter(property => {
-        if (!property.key.trim()) return true;
+        if (isPoolProperty(property) || !property.key.trim()) return true;
         if (!unmatched.delete(property.key)) return own(coreFields, property.key);
         if (coreFields[property.key] !== projectedFields[property.key]) {
           property.value = coreFields[property.key];
@@ -158,12 +178,13 @@ export function loadWorkbench(worldId: unknown) {
         }
         return true;
       });
+      for (const [key] of projectedPoolFields(card, pools)) unmatched.delete(key);
       for (const key of unmatched) {
         card.properties.push({ id: crypto.randomUUID(), key, value: coreFields[key], type: 'text' });
       }
     }
     Object.assign(card, {
-      title: entry.name, entryType: entry.type, summary: entry.summary ?? '', tags: entry.tags ?? '',
+      title: entry.name, entryType: entry.type, summary: entry.summary ?? '', tags: entry.tags ?? card.tags ?? '',
       public: Boolean(entry.is_public),
     });
   }
@@ -185,7 +206,7 @@ export function loadWorkbench(worldId: unknown) {
       importedLegacyIds.add(row.id);
       const cardId = row.entry_id == null ? undefined : cardIds.get(row.entry_id);
       return { id, title: row.name, description: row.description, year: row.year, month: row.month, day: row.day,
-        lane: '', relatedCardIds: cardId ? [cardId] : [] };
+        relatedCardIds: cardId ? [cardId] : [] };
     });
     docs.push({ id:timelineId, kind:'timeline', title:'旧版世界历史', folderId:null, zoom:1, events });
   }
@@ -214,6 +235,7 @@ export function writeWorkbench(worldId: unknown, revision: unknown, input: unkno
     if ((previous?.revision ?? 0) !== revision) throw new Error('工作台已在其他窗口修改，请先导出当前内容。');
     const { links, byDocument } = inventory(world.id);
     const linkedIds = new Set(links.map(link => link.document_id));
+    const pools = poolDocuments(state.docs);
     const cards = new Map<string, Card>(state.docs.filter((doc: any) => doc.kind === 'card').map((doc: Card) => [doc.id, doc]));
     const names = new Map([...cards].map(([id, card]) => [id, card.title.trim() || '未命名卡片']));
     for (const id of new Set(deletedCards)) {
@@ -222,7 +244,7 @@ export function writeWorkbench(worldId: unknown, revision: unknown, input: unkno
     }
     for (const [id, card] of cards) {
       const entry = byDocument.get(id);
-      const values = entryValues(card, names);
+      const values = entryValues(card, names, pools);
       if (entry) {
         const previous = [entry.type, entry.name, entry.summary ?? '', entry.content ?? '', entry.tags ?? '', entry.fields ?? '{}', entry.is_public];
         if (values.some((value, index) => value !== previous[index])) updateEntry.run(...values, world.id, entry.id);

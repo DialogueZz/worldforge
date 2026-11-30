@@ -67,23 +67,6 @@ export function detachEvent(state, owner, event, timelineId) {
   return true;
 }
 
-export function tagNames(state, event) {
-  return event.tagIds ? event.tagIds.map(id => worldTimeline(state).tags?.find(tag => tag.id === id)?.name).filter(Boolean)
-    : [event.lane.trim()].filter(Boolean);
-}
-
-export function registerTags(state, input) {
-  const registry = worldTimeline(state).tags ??= [];
-  const names = [...new Set(input.split(/[,，、]/).map(name => name.trim()).filter(Boolean))];
-  return [...new Set(names.map(name => {
-    const existing = registry.find(tag => tag.name.toLocaleLowerCase() === name.toLocaleLowerCase());
-    if (existing) return existing.id;
-    const tag = { id:uid(), name, color:colors[registry.length % colors.length] };
-    registry.push(tag);
-    return tag.id;
-  }))];
-}
-
 export function displayYear(year, calendar) {
   return validYear(year) ? `${year + calendar.offset} ${calendar.unit}` : '待定日期';
 }
@@ -140,7 +123,6 @@ export function rememberTimeline(state) {
   stack.push(structuredClone({
     timelineData:state.timelineData,
     docs:timelineDocs(state).map(doc => [doc.id,Object.fromEntries(timelineFields.map(field => [field,doc[field]]))]),
-    tags:state.docs.filter(card=>card.kind==='card').map(card=>[card.id,card.tags,card.tagIds]),
     lifespans:state.docs.filter(card=>card.kind==='card').map(card=>[card.id,card.lifespan]),
   }));
   if (stack.length > 50) stack.shift();
@@ -152,9 +134,6 @@ export function undoTimeline(state) {
   state.timelineData = saved.timelineData;
   const byId = new Map(saved.docs);
   for (const doc of timelineDocs(state)) if (byId.has(doc.id)) Object.assign(doc, byId.get(doc.id));
-  const savedTags=new Map(saved.tags.map(([id,tags,tagIds])=>[id,{tags,tagIds}]));
-  for(const card of state.docs)if(savedTags.has(card.id)&&card.tagIds&&savedTags.get(card.id).tagIds &&
-    card.tagIds.join(',')===savedTags.get(card.id).tagIds.join(','))card.tags=savedTags.get(card.id).tags;
   const lifespans = new Map(saved.lifespans);
   for (const card of state.docs) {
     if (!lifespans.has(card.id)) continue;

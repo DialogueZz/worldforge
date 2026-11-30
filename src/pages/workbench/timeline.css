@@ -172,7 +172,7 @@
 .timeline-cluster::before {
   content:""; position:absolute; top:0; left:0;
   width:7px; height:7px; transform:translate(-50%,-50%);
-  border-radius:50%; background:var(--tag-color); box-shadow:0 0 0 2px var(--surface);
+  border-radius:50%; background:var(--track-color, var(--accent)); box-shadow:0 0 0 2px var(--surface);
   pointer-events:none; z-index:2;
 }
 .timeline-cluster:has(:is(.timeline-event,.timeline-group-heading):is(:hover,:focus-visible,[data-selected]))::before {
@@ -192,17 +192,17 @@ button.timeline-group-heading:hover { background:var(--accent-soft); }
 .timeline-event {
   display:flex; flex-direction:column; justify-content:center; align-items:flex-start; gap:2px;
   position:relative; width:100%; height:var(--event-height); min-width:0; padding:3px 8px;
-  overflow:hidden; border:1px solid var(--field-border); border-inline-start:3px solid var(--tag-color);
+  overflow:hidden; border:1px solid var(--field-border); border-inline-start:3px solid var(--track-color, var(--accent));
   border-radius:min(5px,var(--radius)); background:var(--surface); color:var(--ink); text-align:left;
 }
 .timeline-event[data-main] { border-inline-start:4px solid var(--accent); }
 .timeline-event[data-main] strong > span { color:var(--accent); }
-.timeline-event[data-range] { border-block-start-color:var(--tag-color); }
+.timeline-event[data-range] { border-block-start-color:var(--track-color, var(--accent)); }
 .timeline-event:is([data-point],[data-dot],[data-short-range]) { padding:0; border:0; overflow:visible; }
 .timeline-event:is([data-point],[data-dot]) { height:23px; padding-inline-start:10px; }
 .timeline-event:is([data-point],[data-dot])::before {
   content:""; position:absolute; top:50%; left:0; width:8px; height:8px;
-  transform:translate(-50%,-50%); border-radius:50%; background:var(--tag-color);
+  transform:translate(-50%,-50%); border-radius:50%; background:var(--track-color, var(--accent));
 }
 .timeline-event:is([data-point],[data-dot])[data-main]::before { width:10px; height:10px; }
 .timeline-event:is([data-point],[data-dot])[data-detail]::before { width:5px; height:5px; }
@@ -211,12 +211,12 @@ button.timeline-group-heading:hover { background:var(--accent-soft); }
 .timeline-event:is([data-dot],[data-short-range]) strong { display:none; }
 .timeline-event[data-short-range] { height:16px; }
 .timeline-event[data-short-range]::before {
-  content:""; position:absolute; inset:5px 0; border-radius:3px; background:var(--tag-color); pointer-events:none;
+  content:""; position:absolute; inset:5px 0; border-radius:3px; background:var(--track-color, var(--accent)); pointer-events:none;
 }
 .timeline-event[data-short-range]::after { content:""; position:absolute; inset:0 -7px; }
 .timeline-event:is(:hover,:focus-visible) {
-  background:color-mix(in srgb,var(--tag-color) 13%,var(--surface));
-  border-color:var(--tag-color);
+  background:color-mix(in srgb,var(--track-color, var(--accent)) 13%,var(--surface));
+  border-color:var(--track-color, var(--accent));
 }
 .timeline-event[data-selected] { border-color:var(--accent); background:var(--panel); }
 .timeline-event strong {
@@ -230,7 +230,6 @@ button.timeline-group-heading:hover { background:var(--accent-soft); }
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 .event-year { flex:none; max-width:100%; background:var(--accent-soft); color:var(--accent); font-variant-numeric:tabular-nums; }
-.timeline-tag { background:color-mix(in srgb,var(--tag-color) 14%,transparent); color:var(--tag-color); }
 .timeline-link-count { display:flex; align-items:center; gap:3px; flex:none; color:var(--muted); }
 .timeline-link-count .icon { width:10px; height:10px; }
 .timeline-empty-message {
@@ -335,7 +334,7 @@ button.timeline-group-heading:hover { background:var(--accent-soft); }
   background:var(--timeline-sheet); backdrop-filter:blur(10px);
 }
 .timeline-editor .timeline-event:not([data-point],[data-dot],[data-short-range]):is(:hover,:focus-visible,[data-selected]) {
-  background:color-mix(in srgb,var(--tag-color) 16%,var(--timeline-sheet));
+  background:color-mix(in srgb,var(--track-color, var(--accent)) 16%,var(--timeline-sheet));
 }
 .timeline-editor .timeline-event:is([data-point],[data-dot],[data-short-range]) { background:transparent; }
 .timeline-editor[data-present] { background:var(--glass-ground); }

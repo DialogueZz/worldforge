@@ -81,7 +81,6 @@
   text-align: center;
 }
 .radar-display svg { display: block; width: min(100%, 630px, 55vh); height: auto; margin-inline: auto; touch-action: none; }
-.radar-display figcaption { font-size: 12px; color: var(--muted); }
 .radar-grid { fill: none; stroke: color-mix(in srgb, var(--ink) 24%, transparent); stroke-width: .7; pointer-events: none; }
 .radar-index { fill: var(--ink); font: 650 10.5px var(--sans); }
 .radar-index tspan:first-child { font-size: 7px; }

@@ -2,7 +2,7 @@ import { timelineZoom } from '../../../electron/workbench-tools';
 import { icon } from './icons.js';
 import { searchableText, uid } from './store.js';
 import { axisFor, buildScale, calendarFor, cardsById, compareYears, detachEvent, displayYear, entityKind,
-  entityKinds, eventAttributeKinds, eventAttributeLinks, eventDate, limits, registerTags, rememberTimeline, sharedEvents, tagNames, timelineConflicts, timelineDocs,
+  entityKinds, eventAttributeKinds, eventAttributeLinks, eventDate, limits, rememberTimeline, sharedEvents, timelineConflicts, timelineDocs,
   titleOf, undoTimeline, validParent, validYear, worldTimeline } from './timeline-model.js';
 import { alternateView, axisRows, eraBands, factionNames, groupKinds, matchFocus, metro, ruler, tableColumns, viewNames } from './timeline-views.js';
 import { bindTimelineTools } from './timeline-tools.js';
@@ -10,7 +10,7 @@ import { bindTimelineTools } from './timeline-tools.js';
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const views = new WeakMap();
-const tagColors = ['--accent', '--timeline-tone', '--timeline-light', '--timeline-soft'];
+const trackColors = ['--accent', '--timeline-tone', '--timeline-light', '--timeline-soft'];
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const cardGap = 7;
 const groupHeaderHeight = 34;
@@ -21,12 +21,10 @@ const cardHeight = 38;
 const eventEnd = event => validYear(event.endYear)&&event.endYear>event.year?event.endYear:event.year;
 const withinScale = (event,scale) => validYear(event.year)&&event.year<=scale.max&&eventEnd(event)>=scale.min;
 
-// Older workbenches store the event's category under "lane".
-const tagOf = event => event.lane.trim();
-const tagColor = (tag='') => {
+const trackColor = (label = '') => {
   let hash = 0;
-  for (const char of tag) hash = (Math.imul(hash, 31) + char.codePointAt(0)) >>> 0;
-  return tag ? `var(${tagColors[hash % tagColors.length]})` : 'var(--accent)';
+  for (const char of label) hash = (Math.imul(hash, 31) + char.codePointAt(0)) >>> 0;
+  return label ? `var(${trackColors[hash % trackColors.length]})` : 'var(--accent)';
 };
 
 export function renderTimelineControls(doc) {
@@ -73,9 +71,6 @@ export function renderTimeline() {
 
 function renderEvent(event, view, model, layout) {
   const title = event.title.trim();
-  const names = tagNames(model.state,event);
-  const tag = names[0];
-  const tint=model.tags.find(item=>item.name===tag)?.color??tagColor(tag);
   const main = event.importance === 'main';
   const warnings=model.conflicts.some(item=>item.event===event&&!item.ignored);
   const ages=(event.relatedCardIds??[]).flatMap(id=>{
@@ -88,18 +83,17 @@ function renderEvent(event, view, model, layout) {
   return `<button type="button" class="timeline-event" data-event="${event.id}" data-highlight-year="${event.year}"
     ${main ? 'data-main' : ''} ${event.importance==='detail'?'data-detail':''} ${kind?`data-${kind}`:''} ${warnings?'data-conflict':''}
     ${event.id === view.selectedId ? 'data-selected' : ''} ${view.selection.has(event.id)?'data-multiselect':''}
-    style="--tag-color:${tint};${width==null?'':`width:${width}px`}" aria-label="${escape(titleOf(event)+' · '+eventDate(event,model.calendar))}"
+    ${width==null?'':`style="width:${width}px"`} aria-label="${escape(titleOf(event)+' · '+eventDate(event,model.calendar))}"
     title="${escape([titleOf(event),eventDate(event,model.calendar),...ages,event.description].filter(Boolean).join('\n'))}">
     <strong ${title ? '' : 'class="timeline-untitled"'}>${main ? '<span aria-label="主线">★</span> ' : ''}${warnings?'⚠ ':''}${escape(titleOf(event))}</strong>
     <span class="timeline-event-meta"><span class="event-year">${escape(eventDate(event,model.calendar))}</span>
-      ${tag ? `<span class="timeline-tag">${escape(names.join('、'))}</span>` : ''}
       ${ages.length?`<span title="${escape(ages.join('、'))}">${escape(ages[0])}</span>`:''}
       ${event.relatedCardIds?.some(id=>model.cards.has(id)) ? `<span class="timeline-link-count" title="关联卡片">${icon('link')}${event.relatedCardIds.filter(id=>model.cards.has(id)).length} 项</span>` : ''}</span>
   </button>`;
 }
 
 function renderTrack(row, index, width, scale, view, model) {
-  const { label:lane,events,lifespan,key:rowKey }=row;
+  const { events,lifespan,key:rowKey }=row;
   const {position}=scale;
   const byYear = new Map();
   for (const event of events) {
@@ -155,9 +149,8 @@ function renderTrack(row, index, width, scale, view, model) {
           data-highlight-year="${year}" aria-expanded="${open}" aria-label="${escape(heading)}" title="${escape(heading)}" style="width:${headingWidth}px">
           <span>${shortHeading?(open?'收起':'+'+(items.length-2)):escape(heading)+' · '+(open?'收起':'+'+(items.length-2))}</span>${icon('chevron')}</button>`
         : items.length > 1 ? `<div class="timeline-group-heading" title="${escape(heading)}" style="width:${headingWidth}px"><span>${shortHeading?items.length+' 项':escape(heading)}</span></div>` : '';
-      const color = row.color ?? tagColor(lane ?? (items.length === 1 ? tagOf(items[0]) : ''));
       return `<i class="timeline-guide" data-guide-year="${year}" style="--anchor-x:${x}px;--guide-height:${top}px" aria-hidden="true"></i>
-        <div class="timeline-cluster" style="left:${x}px;top:${top}px;--tag-color:${color}">
+        <div class="timeline-cluster" style="left:${x}px;top:${top}px;--track-color:${row.color}">
           ${header}${cards.map(card=>renderEvent(card.event,view,model,card)).join('')}
         </div>`;
     }).join('')}
@@ -358,7 +351,7 @@ export function bindTimeline(el, doc, ctx) {
         return (validYear(life?.start)&&relation.since<life.start)||(validYear(life?.end)&&relation.since>life.end);
       })) conflicts.push({key:relation.id,message:'派系关系日期超出存续期',ignored:data.ignoredConflicts?.includes(relation.id)});
     }
-    return {doc,state:ctx.state,events,owners,cards,axis,calendar,years,calendars:data.calendars??[],tags:data.tags??[],
+    return {doc,state:ctx.state,events,owners,cards,axis,calendar,years,calendars:data.calendars??[],
       eras,factions,lines,chapters:view.chapters,conflicts,scale:buildScale(years,axis,width,calendar.offset)};
   }
 
@@ -388,7 +381,7 @@ export function bindTimeline(el, doc, ctx) {
   const picker=(key,label,items,value)=>`<label>${label}<select data-view-option="${key}">${items.map(([id,text])=>
     `<option value="${id}" ${id===value?'selected':''}>${escape(text)}</option>`).join('')}</select></label>`;
   const isTimeView=()=>['track','metro'].includes(view.mode);
-  const selectedTrackKind=()=>view.group??(doc.groupByTag?'tag':'line');
+  const selectedTrackKind=()=>view.group??'line';
   const activeTrackKind=()=>view.mode==='metro'?view.metroBy:selectedTrackKind();
 
   function orderTrack(key,target,direction) {
@@ -421,7 +414,7 @@ export function bindTimeline(el, doc, ctx) {
       const offset=model.calendar.offset;
       const span=hasStart||hasEnd?`${hasStart?start+offset:'…'}–${hasEnd?end+offset:''}`:'';
       const movable=!view.present&&(row.lineId&&doc.lines?.some(line=>line.id===row.lineId)||model.group!=='line'&&model.rows.length>1);
-      return `<div class="timeline-rail-row" ${movable?`data-rail-key="${escape(row.key)}"`:''} style="top:${top}px;height:${rect.height}px;--rail-tint:${row.color??tagColor(row.label)}">
+      return `<div class="timeline-rail-row" ${movable?`data-rail-key="${escape(row.key)}"`:''} style="top:${top}px;height:${rect.height}px;--rail-tint:${row.color??trackColor(row.label)}">
         <button type="button" class="timeline-rail-label" data-focus-row="${escape(row.key)}" title="${escape(row.label)}">${escape(row.label)}</button>
         <div class="timeline-rail-meta">${span?`<span class="timeline-rail-period">${span}</span> <span aria-hidden="true">·</span> `:''}<span class="timeline-rail-count">${count} 个事件</span></div>
         ${movable?`<button type="button" class="timeline-rail-edit" data-rail-handle ${row.lineId?`data-line-id="${row.lineId}"`:''} draggable="true" aria-label="${row.lineId?'编辑或排序':'排序'} ${escape(row.label)}" title="拖动或用上下方向键排序">⋮⋮</button>`:''}</div>`;
@@ -438,7 +431,7 @@ export function bindTimeline(el, doc, ctx) {
     const entities=eventAttributeKinds(ctx.state);
     const groups=[...Object.entries(groupKinds),...entities];
     const filters=(view.conditions.length?`<span>已聚焦 ${view.conditions.length} 项</span>`+action('clear-focus','清除聚焦'):'')+
-      action('filters','聚焦')+action('tagsDialog','标签');
+      action('filters','聚焦');
     viewTools.innerHTML=filters+({
       track:picker('group','分轨',groups,selectedTrackKind())+(selectedTrackKind()==='faction'?action('factions','派系关系'):''),
       metro:picker('metroBy','线路来源',[['line','故事线'],...entities],view.metroBy)+action('entities','显示或隐藏实体')+action('spacing','切换等距')+
@@ -446,7 +439,7 @@ export function bindTimeline(el, doc, ctx) {
       tree:picker('treeBy','分组',[['era','时代'],...groups.filter(([key])=>key!=='single')],view.treeBy??'era'),
       narrative:action('narrativeEdit','加入叙事')+action('scatter',view.scatter?'叙事列表':'散点对照'),
       graph:picker('graphKind','显示类型',[['','所有类型'],...entities],view.graphKind??''),
-      table:action('columns','显示列')+`<label>搜索表格<input data-timeline-table-search value="${escape(view.tableSearch??'')}" placeholder="搜索事件、词条或标签"></label>`,
+      table:action('columns','显示列')+`<label>搜索表格<input data-timeline-table-search value="${escape(view.tableSearch??'')}" placeholder="搜索事件或词条"></label>`,
     }[view.mode]??'')+(isTimeView()?
       `<button type="button" class="button compact" data-timeline-action="add-menu" aria-expanded="false">＋ 新增 <span aria-hidden="true">⌄</span></button>
       <button type="button" class="button compact" aria-pressed="${Boolean(view.showEraRange)}" data-timeline-action="era-range">显示时代范围</button>`:'' )+
@@ -469,7 +462,6 @@ export function bindTimeline(el, doc, ctx) {
     inspector.innerHTML=`<div class="timeline-inspector-title"><span>${escape(eventDate(event,model.calendar))}</span>
       ${action('close-inspector','关闭')}</div><h3>${escape(titleOf(event))}</h3>
       ${event.description?`<p>${escape(event.description)}</p>`:''}
-      ${tagNames(ctx.state,event).map(tag=>`<span class="timeline-tag">${escape(tag)}</span>`).join(' ')}
       ${parent?`<p>父事件 <button type="button" data-inspect-event="${parent.id}">${escape(titleOf(parent))}</button></p>`:''}
       ${children.length?`<h4>子事件</h4>${children.map(child=>`<button type="button" data-inspect-event="${child.id}">${escape(titleOf(child))}</button>`).join(' ')}`:''}
       <h4>事件属性</h4>
@@ -535,7 +527,7 @@ export function bindTimeline(el, doc, ctx) {
         const rank=new Map(order.map((key,index)=>[key,index]));
         model.rows.sort((a,b)=>(rank.get(a.key)??Infinity)-(rank.get(b.key)??Infinity));
       }
-      for(const row of model.rows)row.color??=(model.group==='tag'&&model.tags.find(tag=>tag.name===row.label)?.color)||tagColor(row.label);
+      for(const row of model.rows)row.color??=trackColor(row.label);
     }
     stage.style.width = `${width}px`;
     stage.innerHTML = renderStage(width, view, model);
@@ -613,7 +605,6 @@ export function bindTimeline(el, doc, ctx) {
       .filter(id=>!Object.hasOwn(entityKinds,id)&&id!=='legacy'));
     const activeAttributes=new Set(originalAttributes);
     let jumpAfterSave;
-    const tags = [...new Set(['世界','角色','事件', ...model.tags.map(tag=>tag.name), ...model.events.map(tagOf).filter(Boolean)])];
     const titles = ctx.labelField('事件名称', 'title', '例如：星落之夜', !event);
     const min = Math.min(limits.min, event?.year ?? 0, event?.endYear ?? 0)+offset;
     const max = Math.max(limits.max, event?.year ?? 0, event?.endYear ?? 0)+offset;
@@ -634,8 +625,6 @@ export function bindTimeline(el, doc, ctx) {
       ${usesMonths?dateFields('','开始')+dateFields('end','结束'):''}
       <div class="timeline-form-checks">${lock('approximate','约',event?.approximate)}${lock('openEnded','结束未定',event?.openEnded)}
       ${lock('locked','锁定日期',event?.locked)}</div>
-      <label>标签（多个标签以逗号分隔）<input name="lane" list="timeline-tag-options" maxlength="500" placeholder="例如：世界、战争">
-        <datalist id="timeline-tag-options">${tags.map(tag => `<option value="${escape(tag)}"></option>`).join('')}</datalist></label>
       <div class="form-two-col"><label>重要度<select name="importance"><option value="normal">一般</option><option value="main">★ 主线</option><option value="detail">细节</option></select></label>
       <label>父事件<select name="parentId"><option value="">无</option>${model.events.filter(item=>item!==event).map(item=>`<option value="${item.id}">${escape(titleOf(item))}</option>`).join('')}</select></label></div>
       <label>事件描述<textarea name="description" rows="2" maxlength="1000"></textarea></label>
@@ -659,13 +648,12 @@ export function bindTimeline(el, doc, ctx) {
       </section>
       ${event ? '<button type="button" class="button danger" data-delete-event>删除事件</button>' : ''}`;
     const editPayload = values => ({
-      title:values.title.trim(), year:fromField(values.year), endYear:fromField(values.endYear), lane:values.lane.trim(),
+      title:values.title.trim(), year:fromField(values.year), endYear:fromField(values.endYear),
       description:values.description, importance:values.importance, approximate:Boolean(values.approximate), locked:Boolean(values.locked),
       public:event?.public ?? false, openEnded:Boolean(values.openEnded)&&!values.endYear, parentId:values.parentId||null,
       month:values.month?Number(values.month):null,day:values.day?Number(values.day):null,
       endMonth:values.endMonth?Number(values.endMonth):null,endDay:values.endDay?Number(values.endDay):null,
     });
-    const displayTags=event?tagNames(ctx.state,event).join('、'):'';
     formModal(event ? '编辑事件' : '添加时间线事件', fields, values => {
       const saved = event ?? { id: uid() };
       const payload=editPayload(values);
@@ -683,8 +671,7 @@ export function bindTimeline(el, doc, ctx) {
         const relatedCardIds=[...new Set([...linked.values()].map(link=>link.cardId))];
         const registry=worldTimeline(ctx.state).attributes??=[];
         for(const attribute of attributes) if(activeAttributes.has(attribute.id)&&!registry.some(item=>item.id===attribute.id))registry.push(attribute);
-        Object.assign(saved,payload,{ lane:payload.lane.split(/[,，、]/)[0]??'',
-          tagIds:registerTags(ctx.state,payload.lane),relatedCardIds,attributeLinks:[...linked.values()],attributeIds:[...activeAttributes] });
+        Object.assign(saved,payload,{ relatedCardIds,attributeLinks:[...linked.values()],attributeIds:[...activeAttributes] });
         if(saved.roles)saved.roles=saved.roles.filter(role=>relatedCardIds.includes(role.cardId));
         if(!event)target.events.push(saved);
       },event?'已保存事件':'已添加事件');
@@ -695,7 +682,7 @@ export function bindTimeline(el, doc, ctx) {
         const group = [...stage.querySelectorAll('[data-timeline-group]')].find(item => item.dataset.highlightYear===String(saved.year));
         (control ?? group ?? add).focus();
       });
-    }, '保存', {...event,year:event?fieldYear(event.year):(proposedYear??500)+offset,endYear:fieldYear(event?.endYear),lane:displayTags,
+    }, '保存', {...event,year:event?fieldYear(event.year):(proposedYear??500)+offset,endYear:fieldYear(event?.endYear),
       importance:event?.importance??'normal',parentId:event?.parentId??'' });
     const form = ctx.scope.querySelector('.dialog-form');
     form.closest('.modal').classList.add('timeline-event-dialog');
@@ -706,7 +693,7 @@ export function bindTimeline(el, doc, ctx) {
       const values = editPayload(Object.fromEntries(new FormData(form)));
       const dirty = !event || Object.entries(values).some(([field, value]) => {
         const defaults={importance:'normal',parentId:null,year:null,endYear:null,month:null,day:null,endMonth:null,endDay:null,approximate:false,locked:false,public:false,openEnded:false};
-        return value !== (field==='lane'?displayTags:event[field]??defaults[field]);
+        return value !== (event[field]??defaults[field]);
       }) ||
       linked.size !== originalLinks.size || [...linked.keys()].some(key => !originalLinks.has(key)) ||
       activeAttributes.size!==originalAttributes.size || [...activeAttributes].some(id=>!originalAttributes.has(id));
@@ -901,7 +888,7 @@ export function bindTimeline(el, doc, ctx) {
     if(command==='columns'||command==='entities')settingsDialog(command);
     if(command==='present')presentation(command);
     if(command==='batch-move'||command==='batch-line')tools.batch(command==='batch-move'?'move':'line');
-    if(['settings','conflicts','filters','tagsDialog','lineEdit','narrativeEdit','factions'].includes(command))tools[command]();
+    if(['settings','conflicts','filters','lineEdit','narrativeEdit','factions'].includes(command))tools[command]();
   }
   el.addEventListener('click',clickEditor);
   el.addEventListener('change',event=>{

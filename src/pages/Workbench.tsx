@@ -6,6 +6,7 @@ import { mountWorkbench, type WorkbenchController } from './workbench/app.js';
 import '@fontsource/noto-serif-sc/500.css';
 import workbenchStyles from './workbench/workbench.css?inline';
 import themeStyles from './workbench/theme.css?inline';
+import entryPoolStyles from './workbench/entry-pool.css?inline';
 import canvasStyles from './workbench/canvas.css?inline';
 import mapStyles from './workbench/map.css?inline';
 import timelineStyles from './workbench/timeline.css?inline';
@@ -31,7 +32,7 @@ export default function Workbench({ world, onHome, onWriting, onAppearance, cont
     const element = host.current!;
     const scope = element.shadowRoot ?? element.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
-    style.textContent = [workbenchStyles, themeStyles, canvasStyles, mapStyles, timelineStyles, embeddedToolStyles, ambientStyles, moduleStyles, inkStyles].join('\n');
+    style.textContent = [workbenchStyles, themeStyles, entryPoolStyles, canvasStyles, mapStyles, timelineStyles, embeddedToolStyles, ambientStyles, moduleStyles, inkStyles].join('\n');
     const root = document.createElement('div');
     root.id = 'app';
     const modal = document.createElement('div');

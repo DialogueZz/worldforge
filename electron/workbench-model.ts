@@ -1,5 +1,8 @@
 import { embeddedKinds, timelineZoom, validEmbeddedDocument, validRadarPresets } from './workbench-tools';
 import { mapTemplates, validMapWorkspace } from './map-model';
+import { formatCardTags } from './card-tags';
+
+import { prunePoolReferences, validPoolDocument, validPoolReference } from './entry-pool-model';
 
 const linkedKinds = ['map', 'canvas', 'timeline', 'tree', 'note', ...embeddedKinds];
 
@@ -24,7 +27,7 @@ export function validateWorkbench(value: any) {
   const namedColor = (v: any) => record(v) && safeId(v.id) && short(v.name) && color(v.color);
   const distinct = (v: unknown, check: (item: any) => boolean) =>
     isList(v, check) && new Set((v as { id: string }[]).map(item => item.id)).size === (v as unknown[]).length;
-  let timelineData = value.timelineData;
+  const timelineData = value.timelineData;
   if (timelineData != null && (!record(timelineData) ||
       (timelineData.version != null && timelineData.version !== 1) ||
       (timelineData.importedLegacyIds != null && !isList(timelineData.importedLegacyIds, id=>Number.isSafeInteger(id) && id>0)) ||
@@ -46,12 +49,14 @@ export function validateWorkbench(value: any) {
   const image = (v: unknown) => v === '' || string(v) && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v);
   if (!string(value.worldName) || !value.categories.length) fail();
   if (!validRadarPresets(value.radarPresets)) fail();
+  const legacyTagNames = new Map<string, string>(timelineData?.tags?.map((tag: { id: string; name: string }) => [tag.id, tag.name]));
   const ids = new Set<unknown>();
   for (const d of value.docs) {
-    if (!d || !safeId(d.id) || ids.has(d.id) || !['card', ...linkedKinds].includes(d.kind) || typeof d.title !== 'string') throw new Error('备份中的文档数据不完整。');
+    if (!d || !safeId(d.id) || ids.has(d.id) || !['card', 'entry-pool', ...linkedKinds].includes(d.kind) || typeof d.title !== 'string') throw new Error('备份中的文档数据不完整。');
     ids.add(d.id);
     if (d.pinned != null && typeof d.pinned !== 'boolean') fail();
     if (embeddedKinds.includes(d.kind) && !validEmbeddedDocument(d)) fail();
+    if (d.kind === 'entry-pool' && !validPoolDocument(d)) fail();
     if (d.kind === 'card' && (!Array.isArray(d.sections) || !Array.isArray(d.properties) || d.modules != null && !Array.isArray(d.modules))) throw new Error('卡片数据不完整。');
     if (d.kind === 'map' && !Array.isArray(d.markers)) throw new Error('地图数据不完整。');
     if (d.kind === 'canvas' && !Array.isArray(d.objects)) throw new Error('画布数据不完整。');
@@ -61,12 +66,19 @@ export function validateWorkbench(value: any) {
     if (d.kind === 'card') {
       if (!string(d.category) || !string(d.subtype) || !string(d.aliases) || !image(d.image)) fail();
       if (d.tagIds != null && !idList(d.tagIds)) fail();
+      if (d.removedCardFields != null && (!idList(d.removedCardFields) ||
+          !d.removedCardFields.every((field: string) => field === 'aliases' || field === 'summary' || field === 'tags'))) fail();
+      if (d.tags == null && d.tagIds?.length && !d.removedCardFields?.includes('tags')) {
+        d.tags = formatCardTags(d.tagIds.map((id: string) => legacyTagNames.get(id)).filter(Boolean));
+      }
+      delete d.tagIds;
       if (d.lifespan != null && (!record(d.lifespan) || !optionalYear(d.lifespan.start) ||
           !optionalYear(d.lifespan.end) || !optionalBool(d.lifespan.ongoing))) fail();
       for (const s of d.sections) if (!s || !safeId(s.id) || !string(s.title) || !string(s.content)) fail();
       for (const p of d.properties) {
         if (!p || !safeId(p.id) || !string(p.key) || !string(p.value)) fail();
-        if (p.type != null && !['text','number','select','date','item','lore','event','ecology','faction','species','place','character'].includes(p.type)) fail();
+        if (p.type != null && !['text','number','select','date','item','lore','event','ecology','faction','species','place','character','entry-pool'].includes(p.type)) fail();
+        if (p.type === 'entry-pool' && !validPoolReference(p)) fail();
         if (p.options != null && (!Array.isArray(p.options) || !p.options.every(string))) fail();
       }
       for (const m of d.modules || []) {
@@ -75,6 +87,7 @@ export function validateWorkbench(value: any) {
         if (m.type === 'media' && (!string(m.name) || !string(m.mime) || !string(m.data) || !/^data:(image|audio|video)\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/.test(m.data))) fail();
         if (linkedKinds.includes(m.type) && !safeId(m.docId)) fail();
         if (!optionalBool(m.titleHidden)) fail();
+        if (m.rowId != null && !safeId(m.rowId)) fail();
         if (m.widthPercent != null && (!Number.isInteger(m.widthPercent) || m.widthPercent < 1 || m.widthPercent > 100)) fail();
         if (m.heightPx != null && (!Number.isSafeInteger(m.heightPx) || m.heightPx < 1)) fail();
       }
@@ -126,7 +139,7 @@ export function validateWorkbench(value: any) {
             ['any','all'].includes(filter.mode) && isList(filter.conditions, c => record(c) && safeId(c.id) &&
               ['line','person','place','faction'].includes(c.kind))))) fail();
       for (const e of d.events) {
-        if (!e || !safeId(e.id) || !optionalYear(e.year) || !string(e.title) || !string(e.lane) || !string(e.description)) fail();
+        if (!e || !safeId(e.id) || !optionalYear(e.year) || !string(e.title) || (e.lane != null && !string(e.lane)) || !string(e.description)) fail();
         if (e.importance != null && !['main', 'normal', 'detail'].includes(e.importance)) fail();
         if (![e.relatedCardIds,e.timelineIds,e.lineIds,e.tagIds,e.ignoredConflicts,e.attributeIds].every(list => list == null || idList(list)) ||
             !optionalYear(e.endYear) || !optionalBool(e.approximate) || !optionalBool(e.openEnded) ||
@@ -158,42 +171,21 @@ export function validateWorkbench(value: any) {
       for (const item of d.images || []) if (!item || !safeId(item.id) || !string(item.name) || !image(item.data)) fail();
     }
   }
-  if (value.docs.some((doc: any) => doc.kind === 'timeline')) {
-    const tags: {id: string; name: string; color: string}[] = timelineData?.tags ?? [];
-    const byName = new Map(tags.map(tag => [tag.name.toLocaleLowerCase(),tag.id]));
-    const usedTagIds = new Set(tags.map(tag=>tag.id));
-    const seenEvents = new Set<string>();
-    let serial = 0;
-    const getTag = (name: string) => {
-      const normalized = name.toLocaleLowerCase();
-      const existing = byName.get(normalized);
-      if(existing) return existing;
-      let id: string;
-      do { id = `legacy-tag-${++serial}`; } while(usedTagIds.has(id));
-      tags.push({id,name,color:'#a5b986'});
-      byName.set(normalized,id);
-      usedTagIds.add(id);
-      return id;
-    };
-    for (const doc of value.docs) {
-      if (doc.kind === 'card' && doc.tagIds == null && string(doc.tags) && doc.tags.trim()) {
-        doc.tagIds = [...new Set(doc.tags.split(/[,，、]/).map((name: string)=>name.trim()).filter(Boolean).map(getTag))];
+  const seenEvents = new Set<string>();
+  let serial = 0;
+  for (const doc of value.docs) {
+    if (doc.kind !== 'timeline') continue;
+    const changes = new Map<string,string>();
+    for (const event of doc.events) {
+      const oldId = event.id;
+      if (seenEvents.has(oldId)) {
+        do { event.id = `legacy-copy-${++serial}`; } while(seenEvents.has(event.id));
+        changes.set(oldId,event.id);
       }
-      if (doc.kind !== 'timeline') continue;
-      const changes = new Map<string,string>();
-      for (const event of doc.events) {
-        const oldId = event.id;
-        if (seenEvents.has(oldId)) {
-          do { event.id = `legacy-copy-${++serial}`; } while(seenEvents.has(event.id));
-          changes.set(oldId,event.id);
-        }
-        seenEvents.add(event.id);
-        if (event.tagIds == null && event.lane.trim()) event.tagIds = [getTag(event.lane.trim())];
-      }
-      for (const event of doc.events) if (changes.has(event.parentId)) event.parentId = changes.get(event.parentId);
-      for (const entry of doc.narrative ?? []) if (changes.has(entry.eventId)) entry.eventId = changes.get(entry.eventId);
+      seenEvents.add(event.id);
     }
-    if(tags.length) timelineData={...timelineData,tags};
+    for (const event of doc.events) if (changes.has(event.parentId)) event.parentId = changes.get(event.parentId);
+    for (const entry of doc.narrative ?? []) if (changes.has(entry.eventId)) entry.eventId = changes.get(entry.eventId);
   }
   const folderIds = new Set<string>();
   const categoryIds = new Set<string>();
@@ -245,6 +237,7 @@ export function validateWorkbench(value: any) {
       }
     }
   }
+  prunePoolReferences(value.docs);
   value.sidebarOpen = value.sidebarOpen !== false;
   if (!folderIds.has(value.activeFolder)) value.activeFolder = null;
   const session = (opened: unknown[], active: unknown) => {

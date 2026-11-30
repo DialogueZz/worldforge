@@ -20,16 +20,18 @@ export function bindModuleResizing(container, doc, ctx) {
     const module = doc.modules.find(item => item.id === section.dataset.contentModule);
     const horizontal = section.querySelector('[data-module-edge="right"]');
     const vertical = section.querySelector('[data-module-edge="bottom"]');
+    const shared = section.parentElement.classList.contains('shared-module-row');
+    const minimumWidth = () => shared ? 1 : minPercent();
     let drag;
-    const savedSize = () => ({ width: module.widthPercent ?? 100, height: module.heightPx ?? null });
+    const savedSize = () => ({ width: module.widthPercent ?? (shared ? 50 : 100), height: module.heightPx ?? null });
     const sync = () => {
       const { width, height } = drag?.size ?? savedSize();
-      const visibleWidth = Math.max(minPercent(), width);
+      const visibleWidth = Math.max(minimumWidth(), width);
       const visibleHeight = clamp(height ?? Math.round(section.getBoundingClientRect().height), heightLimit(), maxHeight());
-      horizontal.setAttribute('aria-valuemin', String(minPercent()));
+      horizontal.setAttribute('aria-valuemin', String(minimumWidth()));
       horizontal.setAttribute('aria-valuemax', '100');
       horizontal.setAttribute('aria-valuenow', String(visibleWidth));
-      horizontal.setAttribute('aria-valuetext', visibleWidth + '%');
+      horizontal.setAttribute('aria-valuetext', shared ? `宽度比例 ${visibleWidth}` : visibleWidth + '%');
       vertical.setAttribute('aria-valuemin', String(heightLimit()));
       vertical.setAttribute('aria-valuemax', String(maxHeight()));
       vertical.setAttribute('aria-valuenow', String(visibleHeight));
@@ -37,6 +39,7 @@ export function bindModuleResizing(container, doc, ctx) {
     };
     const applySize = ({ width, height }) => {
       section.style.setProperty('--module-width', width + '%');
+      section.style.setProperty('--module-grow', width);
       section.toggleAttribute('data-module-sized-height', height !== null);
       if (height === null) section.style.removeProperty('--module-height');
       else section.style.setProperty('--module-height', height + 'px');
@@ -68,8 +71,9 @@ export function bindModuleResizing(container, doc, ctx) {
       const dy = event.clientY - drag.y;
       const size = savedSize();
       if (drag.resizeWidth && dx) {
-        const percent = Math.round(100 * (drag.bounds.width + dx) / container.clientWidth);
-        size.width = clamp(percent, minPercent(), 100);
+        const percent = shared ? size.width + Math.round(100 * dx / container.clientWidth)
+          : Math.round(100 * (drag.bounds.width + dx) / container.clientWidth);
+        size.width = clamp(percent, minimumWidth(), 100);
       }
       if (drag.resizeHeight && dy) {
         size.height = clamp(Math.round(drag.bounds.height + dy), heightLimit(), maxHeight());
@@ -99,7 +103,7 @@ export function bindModuleResizing(container, doc, ctx) {
       if (step === undefined || drag || event.altKey || event.ctrlKey || event.metaKey) return;
       const size = savedSize();
       if (event.target === horizontal) {
-        size.width = clamp(Math.max(minPercent(), size.width) + step * 5, minPercent(), 100);
+        size.width = clamp(Math.max(minimumWidth(), size.width) + step * 5, minimumWidth(), 100);
       } else if (event.target === vertical) {
         const current = clamp(Math.round(section.getBoundingClientRect().height), heightLimit(), maxHeight());
         size.height = clamp(current + step * 24, heightLimit(), maxHeight());

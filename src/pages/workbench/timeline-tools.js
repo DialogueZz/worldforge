@@ -1,5 +1,5 @@
 import { axisFor, calendarFor, colors, entityKind, entityKinds, escape, limits,
-  registerTags, sharedEvents, titleOf, validYear, worldTimeline } from './timeline-model.js';
+  sharedEvents, titleOf, validYear, worldTimeline } from './timeline-model.js';
 import { factionNames, usageNames } from './timeline-views.js';
 import { uid } from './store.js';
 
@@ -160,7 +160,6 @@ export function bindTimelineTools({ el, doc, ctx, formModal, view, change, paint
             if(view.mode==='metro')view.metroBy='line';
             else {
               view.group='line';
-              doc.groupByTag=false;
             }
           }
         },line?'已保存故事线':'已添加故事线');
@@ -227,42 +226,12 @@ export function bindTimelineTools({ el, doc, ctx, formModal, view, change, paint
     };
   }
 
-  function tagsDialog() {
-    const tags=config().tags??[];
-    formModal('世界标签',select('选择标签','id',[['','新增标签'],...tags.map(tag=>[tag.id,tag.name])]),
-      values=>{queueMicrotask(()=>editTag(tags.find(tag=>tag.id===values.id)));},'继续');
-  }
-
-  function editTag(tag) {
-    formModal(tag?'编辑标签':'新增标签',ctx.labelField('标签名称','name')+
-      '<label>颜色<input name="color" type="color"></label>'+(tag?action('delete-tag','删除标签'):''),
-      values=>{
-        const name=values.name.trim();
-        if(!name||/[,，、]/.test(name)||config().tags?.some(item=>item!==tag&&item.name.toLocaleLowerCase()===name.toLocaleLowerCase()))return reject('请输入单个且未使用的标签。');
-        change(()=>{
-          const item=tag??{id:registerTags(state,name)[0]};
-          const saved=config().tags.find(value=>value.id===item.id);
-          Object.assign(saved,{name,color:values.color});
-          syncCardTags();
-        });
-      },'保存',{name:tag?.name??'',color:tag?.color??colors[0]});
-    if(tag)form().querySelector('[data-timeline-extra=delete-tag]').onclick=()=>{
-      ctx.closeModal();change(()=>{config().tags=config().tags.filter(item=>item!==tag);syncCardTags();},'已删除标签');
-    };
-  }
-
-  function syncCardTags() {
-    const tags=new Map((config().tags??[]).map(tag=>[tag.id,tag.name]));
-    for(const card of state.docs)if(card.kind==='card'&&card.tagIds)card.tags=card.tagIds.map(id=>tags.get(id)).filter(Boolean).join('、');
-    for(const {event} of sharedEvents(state))if(event.tagIds)event.lane=event.tagIds.map(id=>tags.get(id)).filter(Boolean)[0]??'';
-  }
-
   function narrativeEdit(event, entry) {
     const model=getModel();
     formModal(entry?'编辑叙事条目':'加入叙事',
       select('事件','eventId',model.events.map(item=>[item.id,titleOf(item)]))+
       select('用途','usage',Object.entries(usageNames))+
-      select('章节标签','chapterId',[['','未关联章节'],...model.chapters.map(chapter=>[chapter.id,chapter.title])]),
+      select('关联章节','chapterId',[['','未关联章节'],...model.chapters.map(chapter=>[chapter.id,chapter.title])]),
       values=>{
         if(!values.eventId)return reject('请先选择一个事件。');
         change(()=>{
@@ -374,6 +343,6 @@ export function bindTimelineTools({ el, doc, ctx, formModal, view, change, paint
       },'应用',{delta:0});
   }
 
-  return {settings,erasDialog,eraEdit,lineEdit,lineOrder,filters,tagsDialog,narrativeEdit,narrativeOrder,
+  return {settings,erasDialog,eraEdit,lineEdit,lineOrder,filters,narrativeEdit,narrativeOrder,
     roleEdit,factions,conflicts,batch};
 }

@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef } from 'react';
 import { Icon } from '../../ui';
-import { renderCardPreview, type CardPreviewState, type SettingCard } from '../workbench/editors.js';
+import { bindPoolDetails, renderCardPreview, type CardPreviewState, type SettingCard } from '../workbench/editors.js';
 import workbenchStyles from '../workbench/workbench.css?inline';
 import themeStyles from '../workbench/theme.css?inline';
+import entryPoolStyles from '../workbench/entry-pool.css?inline';
 
 export interface CardOrigin {
   card: SettingCard;
@@ -45,12 +46,14 @@ export default function SettingCardDialog({ origin, state, theme, articleTitle, 
     const node = dialog.current!, windowCard = surface.current!, host = preview.current!, layer = overlay.current!;
     const shadow = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
-    style.textContent = workbenchStyles + '\n' + themeStyles;
+    style.textContent = [workbenchStyles, themeStyles, entryPoolStyles].join('\n');
     const card = document.createElement('div');
     card.className = 'document-panel';
     card.setAttribute('part', 'card');
     card.innerHTML = renderCardPreview(origin.card, state);
     shadow.replaceChildren(style, card);
+    const poolDetails = new AbortController();
+    bindPoolDetails(card, poolDetails.signal);
     const avatar = origin.container.querySelector<HTMLElement>('[data-reference-shared="avatar"]');
     const name = origin.container.querySelector<HTMLElement>('[data-reference-shared="name"]');
     const small = avatar && name ? { container: origin.container, avatar, name } : null;
@@ -132,6 +135,7 @@ export default function SettingCardDialog({ origin, state, theme, articleTitle, 
     void openCard();
     return () => {
       disposed = true;
+      poolDetails.abort();
       clearAnimation();
       windowCard.style.removeProperty('visibility');
       origin.container.removeAttribute('data-reference-open');

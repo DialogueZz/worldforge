@@ -1,4 +1,7 @@
 import { TYPE_COLORS } from '../../types';
+import { poolDocuments, resolvePoolType, selectedPoolEntries } from '../../../electron/entry-pool-model';
+import { bindEntryPool, bindPoolProperties, renderEntryPool, renderPoolProperty } from './entry-pool.js';
+export { bindPoolDetails } from './entry-pool.js';
 import { icon } from './icons.js';
 import archivist from './art/archivist.webp';
 import { uid, createDocument, toolInfo } from './store.js';
@@ -6,11 +9,12 @@ import { bindEmbeddedTool, embeddedKinds, renderEmbeddedTool, refreshEmbeddedToo
 import { renderToolStrip } from './tool-overflow.js';
 import { applyCardTemplate } from './card-template.js';
 import { renderTimeline, bindTimeline } from './timeline.js';
-import { registerTags, worldTimeline } from './timeline-model.js';
+import { cardTagSeparator, formatCardTags, splitCardTags, uniqueCardTags } from '../../../electron/card-tags';
 import { renderRelationTree, bindRelationTree } from './relation-tree.js';
 import { renderCanvas, bindCanvas } from './canvas.js';
 import { renderMapEditor, bindMapEditor } from './map-editor.js';
 import { bindModuleResizing } from './module-resize.js';
+import { bindModuleLayout, moduleRows, shiftModule } from './module-layout.js';
 const h = value => String(value ?? '').replace(/[&<>"']/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[x]));
 export function cardCover(doc) {
   return doc.image || archivist;
@@ -27,20 +31,37 @@ const linkedTypes = ['map', 'canvas', 'timeline', 'tree', 'note', ...embeddedKin
 const propertyTypes = [
   ['text', 'text', '文本'], ['number', 'number', '数字'], ['select', 'down', '选择'], ['date', 'calendar', '日期'],
   ['item', 'bag', '物品'], ['lore', 'book', '传闻'], ['event', 'calendar', '事件'], ['ecology', 'leaf', '生态学'],
-  ['faction', 'users', '派系'], ['species', 'dna', '物种'], ['place', 'pin', '地点'], ['character', 'user', '角色']
+  ['faction', 'users', '派系'], ['species', 'dna', '物种'], ['place', 'pin', '地点'], ['character', 'user', '角色'],
+  ['entry-pool', 'book', '词条池']
 ];
+const coreFields = {
+  aliases: { label: '别名', icon: 'link' },
+  summary: { label: '简介', icon: 'text' },
+  tags: { label: '标签', icon: 'tag' },
+};
+const visibleCoreFields = doc => Object.entries(coreFields).filter(([key]) => !doc.removedCardFields?.includes(key));
+const coreFieldValue = (doc, key) => key === 'tags' ? formatCardTags(splitCardTags(doc.tags ?? '')) : doc[key];
 const propertyCategories = { item: '物品', lore: '传闻', event: '事件', ecology: '生态学', faction: '派系', species: '物种', place: '地点', character: '角色' };
-export function cardPropertyRows(doc, docs) {
-  return (doc.properties || []).filter(property => String(property.key).trim() && String(property.value).trim()).map(property => ({
-    key: String(property.key).trim(),
-    value: Object.hasOwn(propertyCategories, property.type)
+export function cardPropertyRows(doc, docs, includePools = true) {
+  const pools = includePools ? poolDocuments(docs) : null;
+  return (doc.properties || []).flatMap(property => {
+    if (property.type === 'entry-pool') {
+      const type = pools && resolvePoolType(property, pools);
+      if (!type) return [];
+      const names = selectedPoolEntries(type, property.entryIds).map(entry => entry.name);
+      return names.length ? [{ key: type.name, value: names.join('、') }] : [];
+    }
+    const key = String(property.key).trim();
+    const value = String(property.value);
+    if (!key || !value.trim()) return [];
+    return [{ key, value: Object.hasOwn(propertyCategories, property.type)
       ? docs.find(item => item.kind === 'card' && item.id === property.value)?.title || '引用已删除'
-      : String(property.value),
-  }));
+      : value }];
+  });
 }
-function propertyMenu() {
+function propertyMenu(doc) {
   const choices = (items, label) => `<span class="property-menu-label">${label}</span><div class="property-menu-grid">${items.map(([type, ico, name]) => `<button data-property-type="${type}">${type === 'number' ? '<b>#</b>' : icon(ico)}<span>${name}</span>${propertyCategories[type] ? icon('chevron') : ''}</button>`).join('')}</div>`;
-  return `<div class="property-menu" data-property-menu hidden><div class="property-menu-title">${icon('more')}<span>属性类型</span></div>${choices(propertyTypes.slice(0, 4), '类型')}${choices(propertyTypes.slice(4), '引用')}</div>`;
+  return `<div class="property-menu" data-property-menu hidden><div class="property-menu-title">${icon('more')}<span>属性类型</span></div>${choices([...propertyTypes.slice(0, 4), ...(doc.removedCardFields || []).map(key => [key, coreFields[key].icon, coreFields[key].label])], '类型')}${choices(propertyTypes.slice(4), '引用')}</div>`;
 }
 function propertyEditor(property, state) {
   const type = property.type || 'text';
@@ -49,16 +70,34 @@ function propertyEditor(property, state) {
   if (propertyCategories[type]) {
     const options = state.docs.filter(item => item.kind === 'card' && item.category === propertyCategories[type]);
     const outsideCategory = property.value && !options.some(item => item.id === property.value);
-    const reference = outsideCategory && state.docs.find(item => item.kind === 'card' && item.id === property.value);
-    value = `<select data-property-value="${property.id}" aria-label="属性值"><option value="">选择${propertyCategories[type]}…</option>${outsideCategory ? `<option value="${h(property.value)}" selected>${reference ? `${h(reference.title)}（${h(reference.category)}）` : '引用已删除'}</option>` : ''}${options.map(item => `<option value="${item.id}" ${item.id === property.value ? 'selected' : ''}>${h(item.title)}</option>`).join('')}</select>`;
+    const reference = state.docs.find(item => item.kind === 'card' && item.id === property.value);
+    const select = `<select data-property-value="${property.id}" data-reference-select aria-label="${reference ? '更换' : '选择'}${propertyCategories[type]}引用" ${reference ? 'title="更换引用"' : ''}>
+      <button type="button">${reference ? '' : '<selectedcontent></selectedcontent>'}</button>
+      <option value="">${reference ? '清除引用' : `选择${propertyCategories[type]}…`}</option>
+      ${outsideCategory ? `<option value="${h(property.value)}" selected>${reference ? `${h(reference.title)}（${h(reference.category)}）` : '引用已删除'}</option>` : ''}
+      ${options.map(item => `<option value="${item.id}" ${item.id === property.value ? 'selected' : ''}>${h(item.title)}</option>`).join('')}</select>`;
+    value = reference ? `<div class="property-reference">
+      <button type="button" class="property-reference-link" data-preview-reference="${property.id}" aria-pressed="false"
+        aria-label="并排查看 ${h(reference.title)}" title="${h(reference.title)}"><span>${h(reference.title)}</span></button>${select}</div>` : select;
   } else if (type === 'select') {
     const options = property.options?.length ? property.options : ['是', '否', '未知'];
-    value = `<select data-property-value="${property.id}" aria-label="属性值"><option value="">请选择…</option>${options.map(option => `<option ${option === property.value ? 'selected' : ''}>${h(option)}</option>`).join('')}</select>`;
+    value = `<select data-property-value="${property.id}" aria-label="属性值"><button type="button"><selectedcontent></selectedcontent></button><option value="">请选择…</option>${options.map(option => `<option ${option === property.value ? 'selected' : ''}>${h(option)}</option>`).join('')}</select>`;
+  } else if (type === 'text') {
+    value = `<textarea data-property-value="${property.id}" aria-label="属性值" rows="1" placeholder="值">${h(property.value)}</textarea>`;
   } else {
     value = `<input data-property-value="${property.id}" aria-label="属性值" type="${type === 'number' ? 'number' : type === 'date' ? 'date' : 'text'}" value="${h(property.value)}" placeholder="${type === 'date' ? '' : '值'}">`;
   }
-  return `<div class="property-row"><span class="property-type" title="${h(typeInfo[2])}">${type === 'number' ? '<b>#</b>' : icon(typeInfo[1])}</span><input data-property-key="${property.id}" aria-label="属性名称" value="${h(property.key)}" placeholder="属性名称">${value}<button class="icon-button" data-remove-property="${property.id}" aria-label="删除属性">${icon('close')}</button></div>`;
+  return `<div class="property-row"><span class="property-type" title="${h(typeInfo[2])}">${type === 'number' ? '<b>#</b>' : icon(typeInfo[1])}</span><textarea data-property-key="${property.id}" aria-label="属性名称" rows="1" placeholder="属性名称">${h(property.key)}</textarea>${value}<button class="icon-button" data-remove-property="${property.id}" aria-label="删除属性">${icon('close')}</button></div>`;
 }
+function corePropertyEditor(doc, key, field) {
+  const input = key === 'tags'
+    ? `<input data-core="tags" aria-label="${field.label}" value="${h(coreFieldValue(doc, key))}" placeholder="用 # 分隔，如 #李家 #苏家" list="card-tags-${doc.id}">`
+    : `<textarea data-core="${key}" aria-label="${field.label}" rows="1" placeholder="添加${field.label}">${h(doc[key])}</textarea>`;
+  return `<div class="property-row"><span class="property-type" aria-hidden="true">${icon(field.icon)}</span>
+    <span class="core-property-label">${field.label}</span>${input}
+    <button type="button" class="icon-button" data-remove-core="${key}" aria-label="删除${field.label}">${icon('close')}</button></div>`;
+}
+
 function modulePreview(module, readOnly = false) {
   if (module.type === 'text') return readOnly
     ? `<p class="card-read-text">${h(module.content)}</p>`
@@ -79,22 +118,27 @@ function removeModuleAction(module) {
 }
 
 function moduleHeading(module, index, count, headingClass, title, extraActions = '') {
+  const grip = `<button type="button" draggable="true" data-module-grip aria-label="拖动模块，也可使用方向键调整"
+    title="拖到左右并排，拖到上下另起一行">${icon('grip')}</button>`;
   return `<div class="${headingClass}" data-module-header ${module.titleHidden ? 'hidden' : ''}>
     ${title}
     <div class="module-actions">
       ${extraActions}
       ${moduleOrderActions(module,index,count)}
       <button type="button" data-hide-module-title aria-label="隐藏标题栏" title="隐藏标题栏">${icon('eyeOff')}</button>
+      ${grip}
       ${removeModuleAction(module)}
     </div>
   </div>
-  <button type="button" class="icon-button module-title-restore" data-show-module-title
-    aria-label="显示标题栏" title="显示标题栏" ${module.titleHidden ? '' : 'hidden'}>${icon('eye')}</button>`;
+  <div class="module-actions module-title-restore" ${module.titleHidden ? '' : 'hidden'}>
+    <button type="button" data-show-module-title aria-label="显示标题栏" title="显示标题栏">${icon('eye')}</button>
+    ${grip}
+  </div>`;
 }
 
 function moduleSection(module, readOnly, heading, body, className = '') {
   const width = Number.isInteger(module.widthPercent) && module.widthPercent >= 1 && module.widthPercent <= 100
-    ? `--module-width:${module.widthPercent}%;` : '';
+    ? `--module-width:${module.widthPercent}%;--module-grow:${module.widthPercent};` : '';
   const height = Number.isSafeInteger(module.heightPx) && module.heightPx > 0
     ? `--module-height:${module.heightPx}px;` : '';
   const label = h(module.title || '模块');
@@ -132,13 +176,11 @@ function contentModule(module, index, count, readOnly) {
     ? (module.title && !module.titleHidden ? `<h2>${h(module.title)}</h2>` : '')
     : moduleHeading(module, index, count, 'section-heading',
       `<input data-module-title="${module.id}" value="${h(module.title)}" aria-label="模块标题" placeholder="添加标题…">
-      <span class="section-rule"></span>
-      <span class="module-kind">${icon(module.type === 'media' ? module.mime.split('/')[0] : 'text')}
-        ${module.type === 'media' ? '媒体' : '文本'}</span>`);
-  return moduleSection(module, readOnly, heading, modulePreview(module,readOnly));
+      <span class="section-rule"></span>`);
+  return moduleSection(module, readOnly, heading, modulePreview(module,readOnly), module.type === 'text' ? ' text-module' : '');
 }
 
-function cardEditor(doc, state, readOnly = false) {
+function cardEditor(doc, state, readOnly = false, includePools = true) {
   if (!readOnly) doc.modules ||= [];
   const modules = doc.modules || [];
   const tools = [['template','template','模板'],['text','text','文本'],['media','image','媒体'],['map','map','地图'],['canvas','grid','画布'],
@@ -149,9 +191,15 @@ function cardEditor(doc, state, readOnly = false) {
   const typeLabel = doc.category === doc.subtype ? doc.category : `${doc.category} / ${doc.subtype}`;
   const typeIcon = state.categories.find(category => category.name === doc.category)?.icon || 'card';
   const cover = `<img src="${h(cardCover(doc))}" alt="${doc.image ? `${h(doc.title)}的封面` : '林间档案员示意立绘'}" ${readOnly ? 'data-reference-shared="avatar"' : ''}>`;
+  const pools = poolDocuments(state.docs);
+  const tagSuggestions = readOnly || doc.removedCardFields?.includes('tags') ? [] : uniqueCardTags(
+    state.docs.filter(item => item.kind === 'card').flatMap(item => splitCardTags(item.tags ?? ''))
+  );
+  const readPoolFields = readOnly && includePools ? (doc.properties || []).filter(property => property.type === 'entry-pool')
+    .map(property => renderPoolProperty(property, pools, true)).join('') : '';
   const readFields = readOnly ? [
-    ...cardPropertyRows(doc, state.docs),
-    ...[['简介', doc.summary], ['标签', doc.tags]].filter(([, value]) => value).map(([key, value]) => ({ key, value })),
+    ...visibleCoreFields(doc).map(([key, field]) => ({ key: field.label, value: coreFieldValue(doc, key) })).filter(field => field.value),
+    ...cardPropertyRows(doc, state.docs, false),
   ] : [];
   return `<div class="card-editor ${readOnly ? 'card-read-only' : ''}">
     <div class="card-hero">
@@ -165,19 +213,13 @@ function cardEditor(doc, state, readOnly = false) {
             ${icon(typeIcon)}<span>${h(typeLabel)}</span>${icon('down')}
           </button>`}
         </div>
-        ${readOnly ? `${doc.aliases ? `<p class="alias-row">${icon('link')}<span>别名</span><span>${h(doc.aliases)}</span></p>` : ''}
-        ${readFields.length ? `<dl class="properties">${readFields.map(field => `<div class="card-field"><dt>${h(field.key)}</dt><dd>${h(field.value)}</dd></div>`).join('')}</dl>` : ''}` : `
+        ${readOnly ? `${readFields.length || readPoolFields ? `<dl class="properties">${readFields.map(field => `<div class="card-field"><dt>${h(field.key)}</dt><dd>${h(field.value)}</dd></div>`).join('')}${readPoolFields}</dl>` : ''}` : `
         ${doc.isTemplate ? `<div class="card-template-actions"><span>模板卡片</span><button type="button" class="button primary compact" data-save-template>${icon('check')}保存模板</button></div>` : ''}
-        <label class="alias-row">${icon('link')}<span>别名</span><input data-field="aliases" aria-label="别名"
-          placeholder="添加别名" value="${h(doc.aliases)}"></label>
-        <div class="properties">${doc.properties.map(property => propertyEditor(property, state)).join('')}</div>
-        <div class="property-add-wrap"><button class="text-button add-property" data-add-property aria-expanded="false">${icon('plus')}添加属性</button>${propertyMenu()}</div>
-        <details class="card-details" ${doc.summary || doc.tags ? 'open' : ''}>
-          <summary>简介与标签</summary>
-          <label class="card-field"><span>简介</span><input data-core="summary" value="${h(doc.summary)}"></label>
-          <label class="card-field"><span>标签</span><input data-core="tags" value="${h(doc.tags)}" placeholder="用逗号分隔" list="timeline-card-tags-${doc.id}"></label>
-          <datalist id="timeline-card-tags-${doc.id}">${(state.timelineData?.tags??[]).map(tag=>`<option value="${h(tag.name)}"></option>`).join('')}</datalist>
-        </details>`}
+        <div class="properties">${visibleCoreFields(doc).map(([key, field]) => corePropertyEditor(doc, key, field)).join('')}
+          ${doc.properties.map(property => property.type === 'entry-pool'
+            ? renderPoolProperty(property, pools) : propertyEditor(property, state)).join('')}</div>
+        ${doc.removedCardFields?.includes('tags') ? '' : `<datalist id="card-tags-${doc.id}">${tagSuggestions.map(tag => `<option data-tag-name="${h(tag)}"></option>`).join('')}</datalist>`}
+        <div class="property-add-wrap"><button class="text-button add-property" data-add-property aria-expanded="false">${icon('plus')}添加属性</button>${propertyMenu(doc)}</div>`}
       </div>
       ${readOnly ? `<div class="portrait">${cover}</div>` : `<label class="portrait ${doc.image ? 'has-image' : ''}" title="更换封面" aria-label="更换卡片封面">
         ${cover}
@@ -189,20 +231,28 @@ function cardEditor(doc, state, readOnly = false) {
       <input type="file" accept="image/*,audio/*,video/*" data-module-file hidden>
     </div>`}
     <div class="card-sections">
+      ${readOnly && doc.body ? `<section class="card-section"><p class="card-read-text">${h(doc.body)}</p></section>` : ''}
       ${doc.sections.map(section => readOnly ? `<section class="card-section"><h2>${h(section.title)}</h2><p class="card-read-text">${h(section.content)}</p></section>` : `<section class="card-section">
         <div class="section-heading"><input value="${h(section.title)}" data-section-title="${section.id}" aria-label="文本标题">
           <span class="section-rule"></span><button class="icon-button" data-remove-section="${section.id}" aria-label="删除文本">${icon('close')}</button>
         </div><textarea data-section="${section.id}" aria-label="${h(section.title)}" placeholder="在这里写下${h(section.title)}…" spellcheck="false">${h(section.content)}</textarea>
       </section>`).join('')}
-      ${modules.map((module, index) => linkedTypes.includes(module.type)
-        ? linkedModule(module,state,index,modules.length,readOnly)
-        : contentModule(module,index,modules.length,readOnly)).join('')}
+      <div class="card-modules">
+        ${moduleRows(modules).map(row => `<div class="card-module-row${row.length > 1 ? ' shared-module-row' : ''}">
+          ${row.map(module => {
+            const index = modules.indexOf(module);
+            return linkedTypes.includes(module.type)
+              ? linkedModule(module,state,index,modules.length,readOnly)
+              : contentModule(module,index,modules.length,readOnly);
+          }).join('')}
+        </div>`).join('')}
+      </div>
     </div>
   </div>`;
 }
 
-export function renderCardPreview(doc, state) {
-  return cardEditor(doc, state, true);
+export function renderCardPreview(doc, state, { includePools = true } = {}) {
+  return cardEditor(doc, state, true, includePools);
 }
 
 function noteEditor(doc) {
@@ -210,6 +260,7 @@ function noteEditor(doc) {
   return `<div class="note-editor"><div class="note-paper"><input class="note-title" data-note-title value="${h(doc.title)}" aria-label="笔记标题" placeholder="未命名笔记"><textarea class="note-body" data-note-body aria-label="笔记正文" placeholder="开始写作…&#10;&#10;在这里记录角色片段、灵感、清单与尚未确定的设定。">${h(doc.body)}</textarea>${doc.images.length ? `<div class="note-gallery">${doc.images.map(item => `<figure><img src="${h(item.data)}" alt="${h(item.name)}"><figcaption>${h(item.name)}<button data-remove-note-image="${item.id}" aria-label="删除图片">${icon('close')}</button></figcaption></figure>`).join('')}</div>` : ''}<div class="note-toolbar"><span>${icon('pen')}纯文本笔记 · 自动保存</span><label>${icon('image')}插入图片<input type="file" accept="image/*" data-note-image hidden></label></div></div></div>`;
 }
 export function renderEditor(doc, state) {
+  if (doc.kind === 'entry-pool') return renderEntryPool(doc);
   if (doc.kind === 'tree') return renderRelationTree(doc, state, portrait);
   if (embeddedKinds.includes(doc.kind)) return renderEmbeddedTool(doc, state);
   if (doc.kind === 'map') return renderMapEditor(doc, state, terrain);
@@ -304,22 +355,64 @@ function bindCard(el, doc, ctx) {
       saveTemplate.disabled = false;
     }
   };
-  el.querySelectorAll('[data-core]').forEach(input => input.oninput = () => {
+  el.querySelectorAll('[data-core]:not([data-core="tags"])').forEach(input => input.oninput = () => {
     doc[input.dataset.core] = input.value;
     ctx.touch(doc);
   });
-  const tags=el.querySelector('[data-core=tags]');
-  if(tags)tags.onchange=()=>{
-    doc.tagIds=registerTags(ctx.state,tags.value);
-    doc.tags=doc.tagIds.map(id=>worldTimeline(ctx.state).tags.find(tag=>tag.id===id)?.name).filter(Boolean).join('、');
-    tags.value=doc.tags;
-    ctx.touch(doc);
-  };
-  el.querySelector('[data-field="aliases"]').oninput = e => { doc.aliases = e.target.value; ctx.touch(doc); };
-  el.querySelectorAll('[data-section]').forEach(input => { input.style.height = `${Math.max(92, input.scrollHeight)}px`; input.oninput = e => { doc.sections.find(s => s.id === input.dataset.section).content = e.target.value; input.style.height = 'auto'; input.style.height = `${Math.max(92, input.scrollHeight)}px`; ctx.touch(doc); }; });
+  const tags = el.querySelector('[data-core="tags"]');
+  if (tags) {
+    const options = el.querySelectorAll('option[data-tag-name]');
+    const updateSuggestions = () => {
+      const lastPart = tags.value.split(cardTagSeparator).at(-1);
+      const prefix = tags.value.slice(0, tags.value.length - lastPart.trimStart().length) || '#';
+      for (const option of options) option.value = prefix + option.dataset.tagName;
+    };
+    updateSuggestions();
+    tags.oninput = () => {
+      updateSuggestions();
+      doc.tags = tags.value;
+      ctx.touch(doc);
+    };
+    tags.onchange = () => {
+      doc.tags = formatCardTags(uniqueCardTags(splitCardTags(tags.value)));
+      tags.value = doc.tags;
+      ctx.touch(doc);
+      updateSuggestions();
+    };
+  }
+  el.querySelectorAll('[data-section]').forEach(input => { input.oninput = e => { doc.sections.find(s => s.id === input.dataset.section).content = e.target.value; ctx.touch(doc); }; });
   el.querySelectorAll('[data-section-title]').forEach(input => input.oninput = e => { doc.sections.find(s => s.id === input.dataset.sectionTitle).title = e.target.value; ctx.touch(doc); });
   el.querySelectorAll('[data-property-key]').forEach(input => input.oninput = e => { doc.properties.find(p => p.id === input.dataset.propertyKey).key = e.target.value; ctx.touch(doc); });
-  el.querySelectorAll('[data-property-value]').forEach(input => input.oninput = e => { doc.properties.find(p => p.id === input.dataset.propertyValue).value = e.target.value; ctx.touch(doc); });
+  el.querySelectorAll('[data-property-value]').forEach(input => {
+    const property = doc.properties.find(p => p.id === input.dataset.propertyValue);
+    const saveValue = () => { property.value = input.value; ctx.touch(doc); };
+    if (!input.hasAttribute('data-reference-select')) {
+      input.oninput = saveValue;
+      return;
+    }
+    input.onchange = () => {
+      saveValue();
+      ctx.render();
+      ctx.scope.querySelector(`[data-property-value="${property.id}"]`)?.focus({ preventScroll: true });
+    };
+  });
+  el.querySelectorAll('[data-preview-reference]').forEach(button => {
+    button.onclick = () => ctx.previewReference(button.dataset.previewReference);
+  });
+  el.querySelectorAll('[data-remove-core]').forEach(button => {
+    button.onclick = () => {
+      const key = button.dataset.removeCore;
+      const label = coreFields[key].label;
+      ctx.confirmDelete(`删除${label}`, `卡片中的${label}及其值会被清除。`, () => {
+        (doc.removedCardFields ??= []).push(key);
+        if (key === 'aliases') doc.aliases = '';
+        else delete doc[key];
+        ctx.touch(doc);
+        ctx.render();
+        ctx.scope.querySelector(`[data-doc="${doc.id}"] [data-add-property]`)?.focus();
+      });
+    };
+  });
   el.querySelectorAll('[data-remove-property]').forEach(b => b.onclick = () => {
     ctx.confirmDelete('删除属性', '该属性及其值会从卡片移除。', () => {
       doc.properties = doc.properties.filter(p => p.id !== b.dataset.removeProperty);
@@ -331,6 +424,7 @@ function bindCard(el, doc, ctx) {
     const s = doc.sections.find(s => s.id === b.dataset.removeSection);
     ctx.formModal('删除文本', `<p>确认删除「${h(s.title)}」及其中的内容？</p>`, () => { doc.sections = doc.sections.filter(item => item.id !== s.id); ctx.touch(doc); ctx.render(); }, '删除');
   });
+  bindPoolProperties(el, doc, ctx);
   const propertyButton = el.querySelector('[data-add-property]'), propertyMenuEl = el.querySelector('[data-property-menu]');
   propertyButton.onclick = e => { e.stopPropagation(); propertyMenuEl.hidden = !propertyMenuEl.hidden; propertyButton.setAttribute('aria-expanded', String(!propertyMenuEl.hidden)); if (!propertyMenuEl.hidden && e.detail === 0) propertyMenuEl.querySelector('button').focus(); };
   propertyMenuEl.onclick = e => e.stopPropagation();
@@ -339,13 +433,25 @@ function bindCard(el, doc, ctx) {
   propertyMenuEl.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); closePropertyMenu(); propertyButton.focus(); } };
   el.querySelectorAll('[data-property-type]').forEach(button => button.onclick = () => {
     const type = button.dataset.propertyType;
+    if (Object.hasOwn(coreFields, type)) {
+      doc.removedCardFields = doc.removedCardFields.filter(key => key !== type);
+      ctx.touch(doc);
+      ctx.render();
+      ctx.scope.querySelector(`[data-doc="${doc.id}"] [data-core="${type}"]`)?.focus();
+      return;
+    }
     const id = uid();
     const add = options => {
       doc.properties.push({ id, type, key: propertyCategories[type] || '', value: '', ...(options ? { options } : {}) });
       ctx.touch(doc); ctx.render();
       ctx.scope.querySelector(`[data-property-key="${id}"]`)?.focus();
     };
-    if (type === 'select') {
+    if (type === 'entry-pool') {
+      doc.properties.push({ id, type, key: '', value: '', poolId: '', poolTypeId: '', entryIds: [] });
+      ctx.touch(doc);
+      ctx.render();
+      ctx.scope.querySelector(`[data-pool-property="${id}"] select`)?.focus();
+    } else if (type === 'select') {
       closePropertyMenu();
       ctx.formModal('添加选择属性', '<label>选项（每行一个）<textarea name="options" rows="4" required>是&#10;否&#10;未知</textarea></label>', values => {
         const options = [...new Set(values.options.split(/\r?\n/).map(value => value.trim()).filter(Boolean))];
@@ -356,6 +462,7 @@ function bindCard(el, doc, ctx) {
   });
   el.querySelector('[data-card-image]').onchange = async e => { try { if (!e.target.files[0]) return; doc.image = await ctx.track(imageData(e.target.files[0])); ctx.touch(doc); ctx.render(); } catch (err) { ctx.toast(err.message); } };
   bindModuleResizing(el.querySelector('.card-sections'), doc, ctx);
+  bindModuleLayout(el.querySelector('.card-modules'), doc, ctx);
   el.querySelectorAll('[data-module-content]').forEach(input => input.oninput = () => {
     doc.modules.find(item => item.id === input.dataset.moduleContent).content = input.value;
     ctx.touch(doc);
@@ -370,11 +477,11 @@ function bindCard(el, doc, ctx) {
     const restore = section.querySelector('[data-show-module-title]');
     module.titleHidden = hide;
     header.hidden = hide;
-    restore.hidden = !hide;
+    restore.closest('.module-title-restore').hidden = !hide;
     (hide ? restore : section.querySelector('[data-hide-module-title]')).focus({ preventScroll:true });
     ctx.touch(doc);
   });
-  el.querySelectorAll('[data-module-move]').forEach(button => button.onclick = () => { const index = doc.modules.findIndex(item => item.id === button.dataset.moduleMove), target = index + Number(button.dataset.direction); if (target < 0 || target >= doc.modules.length) return; [doc.modules[index],doc.modules[target]] = [doc.modules[target],doc.modules[index]]; ctx.touch(doc); ctx.render(); });
+  el.querySelectorAll('[data-module-move]').forEach(button => button.onclick = () => { if (!shiftModule(doc, button.dataset.moduleMove, Number(button.dataset.direction))) return; ctx.touch(doc); ctx.render(); });
   el.querySelectorAll('[data-remove-module]').forEach(button => button.onclick = () => { const module = doc.modules.find(item => item.id === button.dataset.removeModule); ctx.formModal('移除模块', `<p>确认从角色卡移除「${h(module.title || '未命名模块')}」？关联文档仍会保留在文档库中。</p>`, () => { doc.modules = doc.modules.filter(item => item.id !== module.id); ctx.touch(doc); ctx.render(); }, '移除'); });
   const fileInput = el.querySelector('[data-module-file]');
   fileInput.onchange = async e => { try { const file = e.target.files[0]; if (!file) return; const data = await ctx.track(mediaData(file)); doc.modules.push({ id: uid(), type: 'media', title: file.name.replace(/\.[^.]+$/,''), name: file.name, mime: file.type, data }); ctx.touch(doc); ctx.render(); ctx.toast('媒体已添加到角色卡。'); } catch (err) { ctx.toast(err.message); } };
@@ -395,6 +502,7 @@ function bindNote(el, doc, ctx) {
 const refreshEmbeddedView = new WeakMap();
 
 export function bindEditor(el, doc, ctx) {
+  if (doc.kind === 'entry-pool') return bindEntryPool(el, doc, ctx);
   if (doc.kind === 'tree') return bindRelationTree(el, doc, ctx, portrait, imageData);
   if (doc.kind === 'map') bindMapEditor(el, doc, ctx, imageData);
   else if (!embeddedKinds.includes(doc.kind)) {
